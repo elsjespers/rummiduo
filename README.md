@@ -1,0 +1,85 @@
+# Rummi Duo
+
+Rummikub met z'n tweeën, elk op je eigen gsm. Volgens de officiële spelregels, het spel wordt
+bewaard zodat je altijd verder kunt spelen, en de app houdt bij wie hoeveel spellen won.
+
+## Wat zit erin
+
+- **Officiële regels**: 106 tegels (2× 1–13 in 4 kleuren + 2 jokers), 14 tegels per speler,
+  wie de hoogste tegel trekt begint, groepen (3–4 dezelfde getallen in verschillende kleuren) en
+  reeksen (3+ opeenvolgende getallen in één kleur, 13 en 1 sluiten niet aan), openingszet van
+  minstens 30 punten met alleen je eigen tegels, daarna vrij schuiven met alle rijen op tafel,
+  jokers (ook terugwinnen door ze te vervangen), een tegel trekken als je niet kunt of wilt
+  spelen, en de officiële puntentelling (joker op je rek = 30).
+- **Pot leeg**: kan niemand nog spelen, dan wint het laagste rek.
+- **Optionele tijdslimiet** van 1 minuut per beurt: ben je niet klaar, dan gaan je tegels terug en
+  trek je 3 strafstenen (officiële regel). Per spel aan of uit te zetten.
+- **Verder spelen wanneer je wilt**: elke zet wordt meteen opgeslagen. Een half afgewerkte beurt
+  wordt ook op je gsm bewaard.
+- **Statistieken**: gewonnen spellen, winstpercentage, totaal aantal punten, beste score,
+  reeks overwinningen en de laatste spellen.
+- **Op één toestel** spelen kan ook (gsm doorgeven), handig om te proberen.
+
+## Zo speel je
+
+Tik tegels aan om ze te selecteren (ze schuiven omhoog). Tik daarna op **+** achter een rij om ze
+erbij te leggen, op **+ Nieuwe rij** om een nieuwe rij te beginnen, of op **↩ Terug naar rek**.
+Rijen worden automatisch in de juiste volgorde gezet; ongeldige rijen krijgen een rode rand.
+Druk op **Klaar** om je beurt te beëindigen, of **Trek tegel** als je niets legt.
+**Terugzetten** zet alles terug zoals bij het begin van je beurt.
+
+## Eenmalig instellen (± 5 minuten)
+
+De twee gsm's praten met elkaar via een gratis Firebase Realtime Database van Google.
+
+1. Ga naar <https://console.firebase.google.com> en maak een project aan (Google Analytics mag uit).
+2. Kies **Build → Realtime Database → Create database**, kies een locatie in Europa
+   (bv. `europe-west1`) en start in **locked mode**.
+3. Open het tabblad **Rules**, vervang alles door onderstaande regels en klik **Publish**:
+
+   ```json
+   {
+     "rules": {
+       "rummikub": {
+         "$duo": {
+           ".read": true,
+           ".write": true,
+           ".validate": "$duo.length >= 6"
+         }
+       }
+     }
+   }
+   ```
+
+   Zo kan alleen wie jullie duo-code (8 tekens) kent bij jullie spel, en kan niemand een lijst
+   van alle spellen opvragen.
+4. Klik op het tandwiel → **Project settings** → onderaan het icoon **&lt;/&gt;** (Web app) →
+   geef een naam en klik **Register app**.
+5. Kopieer het blok `const firebaseConfig = { … }` (de regel met `databaseURL` moet erin staan).
+6. Open de app (https://elsjespers.github.io/rummiduo/), kies **Online samen spelen**, plak het blok en maak jullie duo aan.
+7. Ga naar **Instellingen → Link delen** en stuur de link naar je partner. Die opent hem en
+   kiest wie hij of zij is. Klaar!
+
+**Tip:** wil je het plakken overslaan, vul dan de configuratie in bovenaan `index.html`
+(`window.RUMMI_FIREBASE = { … }`). Dan volstaat de duo-code.
+
+## Online zetten via GitHub Pages
+
+De app staat in de repository `elsjespers/rummiduo` en GitHub Pages zet die gratis online op
+**https://elsjespers.github.io/rummiduo/**. Ze staat volledig los van TimeAura, FinAura en DayAura.
+
+1. Ga naar github.com/elsjespers/rummiduo → **Settings** → **Pages** (menu links).
+2. Bij *Build and deployment*: *Source* = **Deploy from a branch**, *Branch* = **main** en
+   **/ (root)**, klik **Save**.
+3. Wacht 1 à 2 minuten (tabblad **Actions** toont een groen vinkje als het klaar is).
+4. Open **https://elsjespers.github.io/rummiduo/** op je gsm.
+
+Een aanpassing aan de app staat na het opslaan in `main` binnen enkele minuten online.
+
+## Goed om te weten
+
+- Het gratis Firebase-plan (Spark) is ruim voldoende: een spel is maar enkele kilobytes.
+- De tegels van allebei staan in dezelfde database. Wie de technische kant induikt, zou de
+  tegels van de ander kunnen zien. Tussen partners gaan we uit van goed vertrouwen. 😉
+- Een spel stoppen via **Spel stoppen** telt niet mee in de statistieken.
+- `rules.js` bevat alle spelregels, `index.html` de app.

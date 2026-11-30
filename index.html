@@ -1,0 +1,891 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>Rummi Duo</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#F3EDE2">
+<meta name="description" content="Rummikub met z'n tweeën, elk op je eigen gsm. Volgens de officiële spelregels, met scores en statistieken.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Rummi Duo">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<style>#nl-badge-frame { display: none !important; }</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700;800&display=swap">
+<script>
+/* ───────────────────────────────────────────────────────────────────────────────
+   OPTIONEEL: vul hier je Firebase-configuratie in (zie LEESMIJ.md). Dan hoeft niemand
+   ze in de app te plakken en volstaat de duo-code of uitnodigingslink.
+   Voorbeeld:
+   window.RUMMI_FIREBASE = { apiKey: "…", authDomain: "…", databaseURL: "https://…firebasedatabase.app", projectId: "…", appId: "…" };
+   ─────────────────────────────────────────────────────────────────────────────── */
+window.RUMMI_FIREBASE = null;
+</script>
+<style>
+:root {
+  --bg: #F3EDE2; --surface: #FFFDF8; --surface-2: #EDE5D6; --ink: #24201A; --muted: #6E655A; --line: #E2D8C6;
+  --felt: #2E6A58; --felt-2: #275C4C; --felt-ink: #E8F2EC; --felt-line: rgba(255,255,255,.14);
+  --accent: #C4521A; --accent-soft: #F7E1D3; --on-accent: #FFFFFF;
+  --good: #2F7A4F; --good-soft: #DDEFE3; --bad: #B4352F; --bad-soft: #F6DEDC;
+  --tile: #FFFAEE; --tile-2: #F2E9D6; --tile-edge: #D3C4A6;
+  --c0: #1E1D22; --c1: #C9302C; --c2: #1D5BB8; --c3: #DB7A00;
+  --shadow: 0 1px 2px rgba(60,40,10,.06), 0 10px 28px rgba(60,40,10,.08);
+  --r: 18px;
+  --tw: 30px; --th: 41px; --tf: 18px;      /* table tiles */
+  --rw: 38px; --rh: 52px; --rf: 23px;      /* rack tiles */
+  --font: "Rubik", system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #15130F; --surface: #211E18; --surface-2: #2B2720; --ink: #F3ECDF; --muted: #B3A895; --line: #3A342A;
+    --felt: #1D4A3D; --felt-2: #183F34; --felt-ink: #D9EADF; --felt-line: rgba(255,255,255,.10);
+    --accent: #F08A4B; --accent-soft: #3E2618; --on-accent: #1E120A;
+    --good: #7CC79A; --good-soft: #1C3226; --bad: #F08C84; --bad-soft: #3D2120;
+    --tile: #F1E9D7; --tile-2: #DDD2BA; --tile-edge: #A8987A;
+    --shadow: 0 1px 2px rgba(0,0,0,.35);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #15130F; --surface: #211E18; --surface-2: #2B2720; --ink: #F3ECDF; --muted: #B3A895; --line: #3A342A;
+  --felt: #1D4A3D; --felt-2: #183F34; --felt-ink: #D9EADF; --felt-line: rgba(255,255,255,.10);
+  --accent: #F08A4B; --accent-soft: #3E2618; --on-accent: #1E120A;
+  --good: #7CC79A; --good-soft: #1C3226; --bad: #F08C84; --bad-soft: #3D2120;
+  --tile: #F1E9D7; --tile-2: #DDD2BA; --tile-edge: #A8987A; --shadow: 0 1px 2px rgba(0,0,0,.35);
+  color-scheme: dark;
+}
+@media (min-width: 420px) { :root { --tw: 33px; --th: 45px; --tf: 20px; --rw: 42px; --rh: 57px; --rf: 25px; } }
+@media (min-width: 700px) { :root { --tw: 38px; --th: 51px; --tf: 22px; --rw: 48px; --rh: 64px; --rf: 28px; } }
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 16px; line-height: 1.4;
+  overscroll-behavior: none; -webkit-user-select: none; user-select: none; }
+button { font: inherit; color: inherit; cursor: pointer; }
+input, textarea { font: inherit; color: var(--ink); -webkit-user-select: text; user-select: text; }
+#app { min-height: 100dvh; }
+
+/* ── generic pages ─────────────────────────────────────────── */
+.page { max-width: 560px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 20px) 16px calc(env(safe-area-inset-bottom) + 28px); }
+.brand { display: flex; align-items: center; gap: 12px; margin: 4px 0 22px; }
+.brand svg { width: 44px; height: 44px; flex: none; }
+.brand h1 { font-size: 26px; margin: 0; font-weight: 800; letter-spacing: -.02em; }
+.brand p { margin: 0; color: var(--muted); font-size: 14px; }
+h2 { font-size: 19px; margin: 0 0 10px; font-weight: 700; }
+.card { background: var(--surface); border-radius: var(--r); box-shadow: var(--shadow); padding: 18px; margin-bottom: 14px; border: 1px solid var(--line); }
+.muted { color: var(--muted); }
+.small { font-size: 14px; }
+.row { display: flex; gap: 10px; align-items: center; }
+.stack > * + * { margin-top: 10px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 18px;
+  border-radius: 14px; border: 1px solid var(--line); background: var(--surface); font-weight: 600; font-size: 16px; }
+.btn.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+.btn.ghost { background: transparent; }
+.btn.block { width: 100%; }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+label.field { display: block; font-size: 14px; color: var(--muted); font-weight: 500; }
+label.field input, label.field textarea { display: block; width: 100%; margin-top: 6px; padding: 12px 14px; font-size: 16px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+label.field textarea { min-height: 120px; font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
+.check { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; }
+.check input { width: 22px; height: 22px; margin: 1px 0 0; accent-color: var(--accent); flex: none; }
+.err { color: var(--bad); font-size: 14px; }
+.linkbtn { background: none; border: 0; padding: 0; color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+ol.steps { padding-left: 20px; margin: 8px 0; } ol.steps li { margin: 6px 0; }
+code { font-family: ui-monospace, Menlo, monospace; font-size: .9em; background: var(--surface-2); padding: 1px 5px; border-radius: 6px; -webkit-user-select: all; user-select: all; }
+.choice { display: grid; gap: 10px; }
+.choice button { text-align: left; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); }
+.choice button b { display: block; font-size: 17px; }
+.choice button span { color: var(--muted); font-size: 14px; }
+
+/* scoreboard */
+.score { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; text-align: center; gap: 8px; }
+.score .name { font-weight: 600; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.score .wins { font-size: 48px; font-weight: 800; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.score .vs { color: var(--muted); font-size: 14px; }
+.score .lead .wins { color: var(--accent); }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 99px; font-size: 13px; font-weight: 600; background: var(--surface-2); }
+.pill.go { background: var(--good-soft); color: var(--good); }
+.pill.wait { background: var(--accent-soft); color: var(--accent); }
+.stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.stat { background: var(--surface-2); border-radius: 14px; padding: 12px; }
+.stat b { display: block; font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.stat span { font-size: 13px; color: var(--muted); }
+table.hist { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+table.hist td, table.hist th { padding: 8px 4px; border-bottom: 1px solid var(--line); text-align: left; }
+table.hist th { font-weight: 600; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+table.hist td.n { text-align: right; } table.hist th.n { text-align: right; }
+.topbar { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; }
+.topbar h2 { margin: 0; flex: 1; }
+.iconbtn { width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); display: inline-grid; place-items: center; flex: none; padding: 0; }
+.iconbtn svg { width: 22px; height: 22px; }
+
+/* ── tiles ─────────────────────────────────────────────────── */
+.tile { position: relative; width: var(--tw); height: var(--th); flex: none; padding: 0; border: 0; border-radius: 6px;
+  background: linear-gradient(180deg, var(--tile), var(--tile-2)); box-shadow: inset 0 -3px 0 var(--tile-edge), 0 1px 2px rgba(0,0,0,.25);
+  display: grid; place-items: center; font-weight: 800; font-size: var(--tf); line-height: 1; font-variant-numeric: tabular-nums;
+  transition: transform .12s ease, box-shadow .12s ease; padding-bottom: 3px; }
+.tile.c0 { color: var(--c0); } .tile.c1 { color: var(--c1); } .tile.c2 { color: var(--c2); } .tile.c3 { color: var(--c3); }
+.tile .dot { position: absolute; bottom: 6px; left: 50%; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: currentColor; opacity: .55; }
+.tile.joker svg { width: 70%; height: 70%; }
+.tile .as { position: absolute; bottom: 1px; right: 3px; font-size: 9px; font-weight: 700; color: var(--muted); }
+.rack .tile { width: var(--rw); height: var(--rh); font-size: var(--rf); border-radius: 7px; }
+.tile.sel { transform: translateY(-5px); box-shadow: inset 0 -3px 0 var(--tile-edge), 0 0 0 3px var(--accent), 0 6px 12px rgba(0,0,0,.25); }
+.tile.locked { cursor: default; }
+.tile.fresh::after { content: ""; position: absolute; top: -3px; right: -3px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); border: 2px solid var(--tile); }
+.tile.theirs { box-shadow: inset 0 -3px 0 var(--tile-edge), 0 0 0 2px #F5C542, 0 0 10px 2px rgba(245,197,66,.6); }
+.tile.mine-now { box-shadow: inset 0 -3px 0 var(--tile-edge), 0 0 0 2px rgba(255,255,255,.9); }
+.tile.mine-now.sel { box-shadow: inset 0 -3px 0 var(--tile-edge), 0 0 0 3px var(--accent), 0 6px 12px rgba(0,0,0,.25); }
+.slot { width: var(--tw); height: var(--th); flex: none; border-radius: 6px; border: 2px dashed currentColor; background: rgba(255,255,255,.08);
+  display: grid; place-items: center; font-size: 22px; font-weight: 700; opacity: .85; padding: 0; color: inherit; }
+.slot.wide { width: auto; padding: 0 12px; font-size: 14px; gap: 6px; display: inline-flex; align-items: center; }
+.rack .slot { width: auto; height: var(--rh); padding: 0 12px; font-size: 14px; color: var(--muted); border-color: var(--line); }
+
+/* ── game screen ───────────────────────────────────────────── */
+.game { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+.g-head { display: flex; align-items: center; gap: 8px; padding: calc(env(safe-area-inset-top) + 8px) 12px 8px; background: var(--bg); }
+.g-head .players { flex: 1; display: flex; gap: 6px; min-width: 0; }
+.pchip { flex: 1; min-width: 0; padding: 6px 10px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
+.pchip .nm { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pchip .ct { font-size: 12px; color: var(--muted); }
+.pchip.turn { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.pool { text-align: center; padding: 4px 8px; border-radius: 12px; background: var(--surface-2); min-width: 52px; }
+.pool b { display: block; font-size: 17px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.pool span { font-size: 11px; color: var(--muted); }
+.status { padding: 0 14px 8px; font-size: 14px; color: var(--muted); min-height: 28px; }
+.status .meld { margin-left: 6px; }
+.status b { color: var(--ink); }
+.timer { height: 4px; background: var(--surface-2); margin: 0 12px 6px; border-radius: 4px; overflow: hidden; }
+.timer i { display: block; height: 100%; background: var(--good); width: 100%; transition: width .25s linear; }
+.timer.low i { background: var(--bad); }
+.felt { flex: 1; min-height: 120px; overflow-y: auto; background: radial-gradient(120% 90% at 50% 0%, var(--felt), var(--felt-2)); color: var(--felt-ink);
+  margin: 0 8px; border-radius: 16px; padding: 12px 10px 18px; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 12px 14px;
+  box-shadow: inset 0 2px 10px rgba(0,0,0,.25); }
+.felt .empty { width: 100%; text-align: center; opacity: .75; font-size: 14px; padding: 28px 10px; }
+.set { display: flex; gap: 3px; padding: 4px; border-radius: 10px; border: 2px solid transparent; align-items: flex-end; flex-wrap: wrap; max-width: 100%; }
+.set.bad { border-color: #FF8A80; background: rgba(255,80,60,.12); }
+.set.new { border-color: rgba(255,255,255,.25); border-style: dashed; }
+.set.bad.new { border-color: #FF8A80; }
+.controls { display: flex; gap: 8px; padding: 10px 12px 8px; align-items: center; }
+.controls .btn { min-height: 46px; padding: 0 14px; font-size: 15px; }
+.controls .grow { flex: 1; }
+.rack { background: var(--surface); border-top: 1px solid var(--line); padding: 12px 10px calc(env(safe-area-inset-bottom) + 12px);
+  display: flex; flex-wrap: wrap; gap: 6px 5px; max-height: 38dvh; overflow-y: auto; align-content: flex-start; justify-content: center; }
+.meld { font-variant-numeric: tabular-nums; }
+.meld.ok { color: var(--good); font-weight: 600; }
+
+/* overlays */
+.overlay { position: fixed; inset: 0; z-index: 20; background: rgba(20,16,10,.55); display: grid; place-items: center; padding: 20px; }
+.overlay .card { width: 100%; max-width: 440px; max-height: 90dvh; overflow-y: auto; }
+.cover { position: fixed; inset: 0; z-index: 30; background: var(--felt-2); color: var(--felt-ink); display: grid; place-items: center; text-align: center; padding: 24px; border: 0; width: 100%; }
+.cover h2 { font-size: 26px; }
+.mini-rack { display: flex; flex-wrap: wrap; gap: 3px; margin: 6px 0 12px; }
+.result-big { font-size: 28px; font-weight: 800; margin: 4px 0 2px; }
+#toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 24px); transform: translate(-50%, 20px); z-index: 50;
+  background: var(--ink); color: var(--bg); padding: 12px 16px; border-radius: 14px; font-size: 15px; max-width: min(92vw, 420px);
+  opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; text-align: center; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+#toast.show { opacity: 1; transform: translate(-50%, 0); }
+body.in-game #toast { bottom: calc(env(safe-area-inset-bottom) + 40dvh); }
+.offline { background: var(--bad-soft); color: var(--bad); font-size: 13px; text-align: center; padding: 6px; }
+.spinner { width: 28px; height: 28px; border: 3px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 1s linear infinite; margin: 40px auto; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .tile, #toast, .timer i { transition: none; } }
+</style>
+</head>
+<body>
+<div id="app"><div class="spinner"></div></div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script type="module">
+import {
+  tile, isJoker, analyzeSet, validateTurn, sortRack, newGame, applyPlay, applyDraw, historyEntry,
+  computeStats, rackValue, other, INITIAL_MELD, TIMEOUT_PENALTY,
+} from "./rules.js";
+
+const FIREBASE_VERSION = "10.14.1";
+const TURN_SECONDS = 60;
+const $app = document.getElementById("app");
+
+/* ── tiny storage helpers (storage can be blocked: never crash on it) ── */
+const store = {
+  get(k, d = null) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  del(k) { try { localStorage.removeItem(k); } catch {} },
+};
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+/* ── sync adapters ─────────────────────────────────────────────────────────
+   A "duo" document holds everything the two of you share:
+   { players: {p1:{name}, p2:{name}}, game: "<JSON of the current game>", history: {gameId: result} }
+   The game is stored as one JSON string, so the database never reshapes its arrays. */
+function localAdapter() {
+  const KEY = "rummi.localdoc";
+  const cbs = new Set();
+  const read = () => store.get(KEY);
+  window.addEventListener("storage", e => { if (e.key === KEY) cbs.forEach(cb => cb(read())); });
+  return {
+    subscribe(cb) { cbs.add(cb); cb(read()); return () => cbs.delete(cb); },
+    async transact(fn) {
+      const next = fn(read());
+      if (next === undefined) return false;
+      store.set(KEY, next);
+      cbs.forEach(cb => cb(read()));
+      return true;
+    },
+    onConnection() {},
+  };
+}
+
+async function firebaseAdapter(config, duo) {
+  const base = `https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}`;
+  const [{ initializeApp, getApps }, db] = await Promise.all([import(`${base}/firebase-app.js`), import(`${base}/firebase-database.js`)]);
+  const app = getApps()[0] || initializeApp(config);
+  const database = db.getDatabase(app);
+  const ref = db.ref(database, "rummikub/" + duo);
+  return {
+    subscribe(cb, onError) { return db.onValue(ref, snap => cb(snap.val()), onError); },
+    async transact(fn) {
+      const res = await db.runTransaction(ref, cur => fn(cur));
+      return res.committed;
+    },
+    onConnection(cb) { db.onValue(db.ref(database, ".info/connected"), s => cb(!!s.val())); },
+  };
+}
+
+/* ── app state ─────────────────────────────────────────────────────────── */
+const S = {
+  cfg: store.get("rummi.cfg"),          // {mode:"local"} | {mode:"firebase", firebase:{...}}
+  duo: store.get("rummi.duo"),          // duo code (online)
+  me: store.get("rummi.me"),            // "p1" | "p2" (online)
+  sort: store.get("rummi.sort", "color"),
+  view: "home",
+  adapter: null, unsub: null, doc: undefined, connected: true,
+  work: null,                            // my turn in progress
+  revealed: null,                        // local mode: whose turn was revealed
+  busy: false, error: null, sub: null,   // sub = sub-state of setup screens
+  timerEnd: null, timerFired: false,
+};
+if (!S.cfg && window.RUMMI_FIREBASE) S.cfg = { mode: "firebase", firebase: window.RUMMI_FIREBASE };
+
+const isLocal = () => S.cfg && S.cfg.mode === "local";
+const players = () => (S.doc && S.doc.players) || { p1: { name: "Speler 1" }, p2: { name: "Speler 2" } };
+const nameOf = p => esc(players()[p]?.name || (p === "p1" ? "Speler 1" : "Speler 2"));
+let _gc = { raw: null, g: null };
+function game() {
+  const raw = S.doc && S.doc.game;
+  if (!raw) return null;
+  if (_gc.raw !== raw) _gc = { raw, g: JSON.parse(raw) };
+  return _gc.g;
+}
+function myId(g = game()) {
+  if (isLocal()) return g && g.status === "playing" ? g.turn : "p1";
+  return S.me;
+}
+
+/* ── boot & connection ─────────────────────────────────────────────────── */
+function readJoinLink() {
+  const m = location.hash.match(/^#join=([\w-]+)/);
+  if (!m) return;
+  try {
+    const data = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, "+").replace(/_/g, "/")))));
+    if (data.f && data.d) {
+      S.cfg = { mode: "firebase", firebase: data.f }; store.set("rummi.cfg", S.cfg);
+      if (S.duo !== data.d) { S.duo = data.d; S.me = null; store.set("rummi.duo", S.duo); store.del("rummi.me"); }
+    }
+  } catch { toast("Deze uitnodigingslink is niet geldig."); }
+  history.replaceState(null, "", location.pathname + location.search);
+}
+
+async function connect() {
+  if (S.unsub) { try { S.unsub(); } catch {} S.unsub = null; }
+  S.doc = undefined; S.error = null; S.work = null;
+  render();
+  try {
+    S.adapter = isLocal() ? localAdapter() : await firebaseAdapter(S.cfg.firebase, S.duo);
+    // Only warn about a lost connection when it lasts a few seconds (startup is briefly "offline").
+    let offTimer;
+    S.adapter.onConnection(c => {
+      clearTimeout(offTimer);
+      if (c) { if (!S.connected) { S.connected = true; render(); } }
+      else offTimer = setTimeout(() => { S.connected = false; render(); }, 4000);
+    });
+    S.unsub = S.adapter.subscribe(doc => { S.doc = doc; onDoc(); }, err => { S.error = "Geen toegang tot de database: " + err.message; render(); });
+  } catch (e) {
+    S.error = "Kon niet verbinden. Controleer je internet en de Firebase-gegevens. (" + (e.message || e) + ")";
+    render();
+  }
+}
+
+function onDoc() {
+  const g = game();
+  // A finished or replaced game: leave its drafts behind.
+  if (S.work && (!g || S.work.gameId !== g.id || S.work.version !== g.version)) S.work = null;
+  if (!g && S.view === "game") S.view = "home";
+  render();
+}
+
+function boot() {
+  readJoinLink();
+  if (!S.cfg || (S.cfg.mode === "firebase" && !S.duo)) { S.view = "setup"; render(); return; }
+  S.view = "home";
+  connect();
+}
+
+/* ── actions on the shared document ─────────────────────────────────────── */
+async function transact(fn, failMsg = "Dat lukte niet. Probeer opnieuw.") {
+  if (S.busy) return false;
+  S.busy = true; render();
+  let ok = false;
+  try { ok = await S.adapter.transact(fn); }
+  catch (e) { failMsg += " (" + (e.message || e) + ")"; }
+  S.busy = false;
+  if (!ok) toast(failMsg);
+  render();
+  return ok;
+}
+
+// Commits a turn: only if the game is still exactly as I saw it and it is still my turn.
+function commitTurn(apply) {
+  const g = game(), me = myId(g);
+  const expect = { id: g.id, version: g.version };
+  return transact(doc => {
+    if (!doc || !doc.game) return;
+    const cur = JSON.parse(doc.game);
+    if (cur.id !== expect.id || cur.version !== expect.version || cur.turn !== me || cur.status !== "playing") return;
+    const next = apply(cur, me);
+    doc.game = JSON.stringify(next);
+    if (next.status === "finished") { doc.history = doc.history || {}; doc.history[next.id] = historyEntry(next); }
+    return doc;
+  }, "Je zet kon niet worden opgeslagen. Het spel is intussen veranderd of je bent offline.").then(ok => {
+    if (ok) { store.del(draftKey(g)); S.work = null; S.timerEnd = null; }
+    return ok;
+  });
+}
+
+function startNewGame(timer) {
+  return transact(doc => {
+    if (!doc) return;
+    if (doc.game && JSON.parse(doc.game).status === "playing") return;
+    doc.game = JSON.stringify(newGame({ timer }));
+    return doc;
+  }, "Er is al een spel bezig.").then(ok => { if (ok) { S.view = "game"; S.revealed = null; render(); } });
+}
+
+/* ── my turn: working copy ─────────────────────────────────────────────── */
+const draftKey = g => `rummi.draft.${g.id}.${g.version}`;
+function ensureWork(g, me) {
+  if (!g || g.status !== "playing" || g.turn !== me) { S.work = null; return null; }
+  if (S.work && S.work.gameId === g.id && S.work.version === g.version) return S.work;
+  let table = g.table.map(s => s.slice()), rack = g.racks[me].slice();
+  const draft = store.get(draftKey(g));
+  if (draft) {
+    const all = a => a.slice().sort((x, y) => x - y).join(",");
+    if (all(draft.table.flat().concat(draft.rack)) === all(g.table.flat().concat(g.racks[me]))
+        && g.table.flat().every(id => draft.table.flat().includes(id))) { table = draft.table; rack = draft.rack; }
+  }
+  S.work = { gameId: g.id, version: g.version, table, rack, sel: new Set(), invalid: [], startTableIds: new Set(g.table.flat()) };
+  S.timerEnd = g.timer ? Date.now() + TURN_SECONDS * 1000 : null;
+  S.timerFired = false;
+  return S.work;
+}
+function saveDraft() {
+  const g = game();
+  if (S.work && g) store.set(draftKey(g), { table: S.work.table, rack: S.work.rack });
+}
+const placedCount = (w, g, me) => g.racks[me].length - w.rack.length;
+
+function selectTile(id, where) {
+  const g = game(), me = myId(g), w = S.work;
+  if (!w) {
+    toast(g.status === "playing" ? `Wacht even, ${nameOf(g.turn)} is aan de beurt.` : "Het spel is afgelopen.");
+    return;
+  }
+  if (where === "table" && w.startTableIds.has(id) && !g.melded[me]) {
+    toast(`Eerst je openingszet van ${INITIAL_MELD} punten met je eigen tegels.`);
+    return;
+  }
+  w.sel.has(id) ? w.sel.delete(id) : w.sel.add(id);
+  render();
+}
+
+function moveSelection(target) {
+  const g = game(), me = myId(g), w = S.work;
+  if (!w || !w.sel.size) return;
+  const ids = [...w.sel];
+  if (target.rack && ids.some(id => w.startTableIds.has(id))) {
+    toast("Tegels die al op tafel lagen, kunnen niet naar je rek.");
+    return;
+  }
+  const dest = target.set != null ? w.table[target.set] : null;
+  if (dest && !g.melded[me] && dest.some(id => w.startTableIds.has(id))) {
+    toast(`Bij je openingszet mag je nog niets aanleggen bij de rijen op tafel.`);
+    return;
+  }
+  for (const s of w.table) for (let k = s.length - 1; k >= 0; k--) if (w.sel.has(s[k])) s.splice(k, 1);
+  w.rack = w.rack.filter(id => !w.sel.has(id));
+  if (target.rack) w.rack.push(...ids);
+  else if (dest) dest.push(...ids);
+  else w.table.push(ids);
+  w.table = w.table.filter(s => s.length);
+  w.sel.clear(); w.invalid = [];
+  saveDraft(); render();
+}
+
+function resetTurn() {
+  const g = game();
+  if (!S.work) return;
+  store.del(draftKey(g));
+  const end = S.timerEnd, fired = S.timerFired;
+  S.work = null; ensureWork(g, myId(g));
+  S.timerEnd = end; S.timerFired = fired;   // resetting does not buy extra time
+  render();
+}
+
+function finishTurn() {
+  const g = game(), me = myId(g), w = S.work;
+  if (!w) return;
+  const v = validateTurn({ startTable: g.table, startRack: g.racks[me], table: w.table, rack: w.rack, melded: g.melded[me] });
+  if (!v.ok) { w.invalid = v.invalid || []; toast(v.error); render(); return; }
+  commitTurn((cur, p) => applyPlay(cur, p, w.table, w.rack, v.placed));
+}
+
+function drawTile() {
+  const g = game();
+  if (!S.work) return;
+  if (placedCount(S.work, g, myId(g)) > 0) { toast("Zet eerst je tegels terug als je liever een tegel trekt."); return; }
+  commitTurn((cur, p) => applyDraw(cur, p, 1));
+}
+
+// Official time limit: unfinished turn → everything back and three penalty tiles; nothing done → one tile.
+function onTimeout() {
+  const g = game(), me = myId(g), w = S.work;
+  if (!w || S.timerFired) return;
+  S.timerFired = true;
+  const changed = JSON.stringify(w.table) !== JSON.stringify(g.table) || placedCount(w, g, me) > 0;
+  toast(changed ? `De tijd is om: je tegels gaan terug en je trekt ${TIMEOUT_PENALTY} strafstenen.` : "De tijd is om: je trekt een tegel.");
+  commitTurn((cur, p) => applyDraw(cur, p, changed ? TIMEOUT_PENALTY : 1));
+}
+setInterval(() => {
+  if (!S.timerEnd || S.view !== "game") return;
+  const left = Math.max(0, S.timerEnd - Date.now());
+  const bar = document.querySelector(".timer");
+  if (bar) {
+    bar.querySelector("i").style.width = (left / (TURN_SECONDS * 10)) + "%";
+    bar.classList.toggle("low", left < 10000);
+    const t = document.getElementById("secs"); if (t) t.textContent = Math.ceil(left / 1000) + " s";
+  }
+  if (!left) onTimeout();
+}, 250);
+
+/* ── rendering ─────────────────────────────────────────────────────────── */
+const JOKER_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="var(--c1)" d="M12 2.5l2.6 6 6.4.5-4.9 4.2 1.5 6.3L12 16.2 6.4 19.5l1.5-6.3L3 9l6.4-.5z"/><circle cx="12" cy="11.5" r="2.2" fill="var(--c0)"/></svg>`;
+const LOGO = `<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="6" y="10" width="30" height="42" rx="6" fill="#FFFAEE" stroke="#D3C4A6" stroke-width="2" transform="rotate(-8 21 31)"/><rect x="26" y="10" width="30" height="42" rx="6" fill="#FFFAEE" stroke="#D3C4A6" stroke-width="2" transform="rotate(7 41 31)"/><text x="20" y="40" font-family="Rubik,Arial" font-weight="800" font-size="22" fill="#C9302C" text-anchor="middle" transform="rotate(-8 21 31)">7</text><text x="42" y="40" font-family="Rubik,Arial" font-weight="800" font-size="22" fill="#1D5BB8" text-anchor="middle" transform="rotate(7 41 31)">8</text></svg>`;
+const ICON = {
+  back: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>`,
+  gear: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>`,
+  chart: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>`,
+};
+
+function tileHTML(id, opts = {}) {
+  const t = tile(id);
+  const cls = ["tile", t.joker ? "joker" : "c" + t.color];
+  if (opts.sel) cls.push("sel");
+  if (opts.fresh) cls.push("fresh");
+  if (opts.theirs) cls.push("theirs");
+  if (opts.mineNow) cls.push("mine-now");
+  if (opts.locked) cls.push("locked");
+  const label = t.joker ? "Joker" : `${t.num} (${["zwart", "rood", "blauw", "oranje"][t.color]})`;
+  const inner = t.joker ? JOKER_SVG + (opts.as ? `<span class="as">${opts.as}</span>` : "") : `${t.num}<i class="dot"></i>`;
+  const attrs = opts.where ? ` data-tile="${id}" data-where="${opts.where}"` : "";
+  return `<button class="${cls.join(" ")}"${attrs} aria-label="${label}" ${opts.where ? "" : "tabindex=-1"}>${inner}</button>`;
+}
+
+function render() {
+  const scroll = {};
+  for (const sel of [".felt", ".rack"]) { const el = $app.querySelector(sel); if (el) scroll[sel] = el.scrollTop; }
+  document.body.classList.toggle("in-game", S.view === "game");
+  $app.innerHTML = view();
+  for (const sel in scroll) { const el = $app.querySelector(sel); if (el) el.scrollTop = scroll[sel]; }
+}
+
+function view() {
+  if (S.view === "setup") return viewSetup();
+  if (S.error) return `<div class="page"><div class="brand">${LOGO}<div><h1>Rummi Duo</h1></div></div>
+    <div class="card stack"><p class="err">${esc(S.error)}</p><button class="btn primary block" data-act="retry">Opnieuw proberen</button>
+    <button class="btn ghost block" data-act="settings-reset">Opnieuw instellen</button></div></div>`;
+  if (S.doc === undefined) return `<div class="spinner" aria-label="Laden"></div>`;
+  if (S.doc === null) return viewNoDuo();
+  if (!isLocal() && !S.me) return viewWhoAmI();
+  if (S.view === "game" && game()) return viewGame();
+  if (S.view === "stats") return viewStats();
+  if (S.view === "settings") return viewSettings();
+  return viewHome();
+}
+
+/* setup: choose online (Firebase) or one device */
+function viewSetup() {
+  const sub = S.sub || (S.cfg?.mode === "firebase" ? "duo" : "start");
+  if (sub === "start") return `<div class="page">
+    <div class="brand">${LOGO}<div><h1>Rummi Duo</h1><p>Rummikub met z'n tweeën, elk op je eigen gsm.</p></div></div>
+    <div class="choice">
+      <button data-act="setup-online"><b>Online samen spelen</b><span>Elk op je eigen gsm, via een gratis Firebase-database. Jullie spel wordt bewaard.</span></button>
+      <button data-act="setup-local"><b>Op één toestel</b><span>Om te proberen, of om de gsm aan elkaar door te geven.</span></button>
+    </div></div>`;
+  if (sub === "local") return `<div class="page">
+    <div class="topbar"><button class="iconbtn" data-act="setup-back" aria-label="Terug">${ICON.back}</button><h2>Spelers</h2></div>
+    <form class="card stack" data-form="local">
+      <label class="field">Speler 1<input name="p1" required maxlength="20" autocomplete="off"></label>
+      <label class="field">Speler 2<input name="p2" required maxlength="20" autocomplete="off"></label>
+      <button class="btn primary block">Starten</button></form></div>`;
+  if (sub === "firebase") return `<div class="page">
+    <div class="topbar"><button class="iconbtn" data-act="setup-back" aria-label="Terug">${ICON.back}</button><h2>Firebase koppelen</h2></div>
+    <div class="card small"><p>Eenmalig, ongeveer 5 minuten. Alleen degene die het spel aanmaakt doet dit; je partner krijgt daarna gewoon een link.</p>
+    <ol class="steps">
+      <li>Ga naar <b>console.firebase.google.com</b> en maak een project aan (Google Analytics mag uit).</li>
+      <li>Kies links <b>Build → Realtime Database → Create database</b>, kies een locatie in Europa en start in <b>locked mode</b>.</li>
+      <li>Open het tabblad <b>Rules</b>, vervang alles door de regels uit LEESMIJ.md en klik <b>Publish</b>.</li>
+      <li>Klik op het tandwiel → <b>Project settings</b> → onderaan <b>&lt;/&gt; (Web app)</b> → registreer de app.</li>
+      <li>Kopieer het blok <code>const firebaseConfig = {…}</code> en plak het hieronder.</li>
+    </ol></div>
+    <form class="card stack" data-form="firebase">
+      <label class="field">Firebase-configuratie<textarea name="cfg" required placeholder='const firebaseConfig = { apiKey: "…", databaseURL: "…", … };'></textarea></label>
+      ${S.formError ? `<p class="err">${esc(S.formError)}</p>` : ""}
+      <button class="btn primary block">Verder</button></form></div>`;
+  // sub === "duo": create a new duo or join one with a code
+  return `<div class="page">
+    <div class="topbar">${window.RUMMI_FIREBASE ? "" : `<button class="iconbtn" data-act="setup-back" aria-label="Terug">${ICON.back}</button>`}<h2>Jullie duo</h2></div>
+    <form class="card stack" data-form="create">
+      <h2>Nieuw duo maken</h2>
+      <label class="field">Jouw naam<input name="p1" required maxlength="20" autocomplete="off"></label>
+      <label class="field">Naam van je partner<input name="p2" required maxlength="20" autocomplete="off"></label>
+      <button class="btn primary block" ${S.busy ? "disabled" : ""}>Aanmaken</button></form>
+    <form class="card stack" data-form="join">
+      <h2>Ik heb een code</h2>
+      <label class="field">Duo-code<input name="code" required maxlength="12" autocomplete="off" autocapitalize="characters" style="text-transform:uppercase"></label>
+      ${S.formError ? `<p class="err">${esc(S.formError)}</p>` : ""}
+      <button class="btn block">Meedoen</button></form></div>`;
+}
+
+function viewNoDuo() {
+  if (isLocal()) { S.view = "setup"; S.sub = "local"; return viewSetup(); }
+  return `<div class="page"><div class="card stack"><h2>Duo niet gevonden</h2>
+    <p class="muted">De code <b>${esc(S.duo)}</b> bestaat niet (meer). Controleer de code of maak een nieuw duo.</p>
+    <button class="btn primary block" data-act="settings-reset">Opnieuw instellen</button></div></div>`;
+}
+
+function viewWhoAmI() {
+  return `<div class="page"><div class="brand">${LOGO}<div><h1>Welkom!</h1><p>Wie speelt er op deze gsm?</p></div></div>
+    <div class="choice">${["p1", "p2"].map(p => `<button data-act="iam" data-p="${p}"><b>Ik ben ${nameOf(p)}</b></button>`).join("")}</div></div>`;
+}
+
+function scoreboard(stats) {
+  const lead = stats.p1.wins === stats.p2.wins ? null : stats.p1.wins > stats.p2.wins ? "p1" : "p2";
+  return `<div class="card"><div class="score">
+    <div class="${lead === "p1" ? "lead" : ""}"><div class="wins">${stats.p1.wins}</div><div class="name">${nameOf("p1")}</div></div>
+    <div class="vs">gewonnen</div>
+    <div class="${lead === "p2" ? "lead" : ""}"><div class="wins">${stats.p2.wins}</div><div class="name">${nameOf("p2")}</div></div>
+  </div>${stats.games ? `<p class="small muted" style="text-align:center;margin:12px 0 0">${stats.games} ${stats.games === 1 ? "spel" : "spellen"} gespeeld${stats.draws ? `, ${stats.draws} gelijkspel` : ""}${stats.streak && stats.streak.count > 1 ? ` · ${nameOf(stats.streak.player)} won ${stats.streak.count}× op rij` : ""}</p>` : ""}</div>`;
+}
+
+function viewHome() {
+  const g = game(), me = myId(g), stats = computeStats(S.doc.history);
+  let gameCard;
+  if (g && g.status === "playing") {
+    const mine = isLocal() || g.turn === me;
+    gameCard = `<div class="card stack">
+      <div class="row"><h2 style="flex:1;margin:0">Spel bezig</h2>
+      <span class="pill ${mine ? "go" : "wait"}">${isLocal() ? `Beurt van ${nameOf(g.turn)}` : mine ? "Jouw beurt" : `Beurt van ${nameOf(g.turn)}`}</span></div>
+      <p class="small muted" style="margin:0">${nameOf("p1")}: ${g.racks.p1.length} tegels · ${nameOf("p2")}: ${g.racks.p2.length} tegels · ${g.pool.length} in de pot${g.timer ? " · met tijdslimiet" : ""}</p>
+      <button class="btn primary block" data-act="open-game">Verder spelen</button>
+      <button class="btn ghost block small" data-act="abandon">Spel stoppen (telt niet mee)</button></div>`;
+  } else {
+    const last = g && g.status === "finished" ? g.result : null;
+    gameCard = `<div class="card stack">
+      ${last ? `<p class="small muted" style="margin:0">Laatste spel: ${last.winner ? `<b style="color:var(--ink)">${nameOf(last.winner)}</b> won met ${last.scores[last.winner]} punten` : "gelijkspel"}. <button class="linkbtn" data-act="open-game">Bekijk</button></p>` : ""}
+      <h2 style="margin:0">Nieuw spel</h2>
+      <label class="check"><input type="checkbox" id="timer-opt" ${store.get("rummi.timer", false) ? "checked" : ""}>
+        <span><b>Tijdslimiet van 1 minuut per beurt</b><br><span class="small muted">Officiële regel: ben je niet op tijd klaar, dan gaan je tegels terug en trek je 3 strafstenen. Handig als jullie tegelijk spelen.</span></span></label>
+      <button class="btn primary block" data-act="new-game" ${S.busy ? "disabled" : ""}>Start nieuw spel</button></div>`;
+  }
+  return `<div class="page">
+    ${!S.connected ? `<div class="offline card">Geen verbinding, we proberen opnieuw…</div>` : ""}
+    <div class="brand">${LOGO}<div style="flex:1"><h1>Rummi Duo</h1><p>${nameOf("p1")} &amp; ${nameOf("p2")}${isLocal() ? " · op één toestel" : !isLocal() && S.me ? ` · jij bent ${nameOf(S.me)}` : ""}</p></div>
+      <button class="iconbtn" data-act="settings" aria-label="Instellingen">${ICON.gear}</button></div>
+    ${scoreboard(stats)}
+    ${gameCard}
+    <button class="btn block" data-act="stats">${ICON.chart.replace("<svg", '<svg width="20" height="20"')} Statistieken</button>
+  </div>`;
+}
+
+function viewStats() {
+  const s = computeStats(S.doc.history);
+  const col = p => `<div class="card"><h2>${nameOf(p)}</h2><div class="stat-grid">
+    <div class="stat"><b>${s[p].wins}</b><span>gewonnen</span></div>
+    <div class="stat"><b>${s.games ? Math.round(100 * s[p].wins / s.games) : 0}%</b><span>van de spellen</span></div>
+    <div class="stat"><b>${s[p].points > 0 ? "+" : ""}${s[p].points}</b><span>punten in totaal</span></div>
+    <div class="stat"><b>${s[p].best}</b><span>beste score in één spel</span></div>
+  </div></div>`;
+  const rows = s.recent.map(h => `<tr><td>${new Date(h.endedAt).toLocaleDateString("nl-BE", { day: "numeric", month: "short" })}</td>
+    <td>${h.winner ? nameOf(h.winner) : "Gelijkspel"}${h.reason === "blocked" ? ' <span class="muted small">(pot leeg)</span>' : ""}</td>
+    <td class="n">${h.scores.p1 > 0 ? "+" : ""}${h.scores.p1}</td><td class="n">${h.scores.p2 > 0 ? "+" : ""}${h.scores.p2}</td></tr>`).join("");
+  return `<div class="page">
+    <div class="topbar"><button class="iconbtn" data-act="home" aria-label="Terug">${ICON.back}</button><h2>Statistieken</h2></div>
+    ${scoreboard(s)}${col("p1")}${col("p2")}
+    <div class="card"><h2>Laatste spellen</h2>${rows ? `<table class="hist"><thead><tr><th>Datum</th><th>Winnaar</th><th class="n">${nameOf("p1")}</th><th class="n">${nameOf("p2")}</th></tr></thead><tbody>${rows}</tbody></table>`
+      : `<p class="muted small">Nog geen afgelopen spellen. Wie wint de eerste?</p>`}
+    <p class="small muted" style="margin:12px 0 0">Punten volgens de officiële telling: wie uitgaat krijgt de waarde van de tegels op het rek van de ander (joker = 30), de ander verliest evenveel.</p></div></div>`;
+}
+
+function inviteLink() {
+  const data = JSON.stringify({ f: S.cfg.firebase, d: S.duo });
+  const b64 = btoa(unescape(encodeURIComponent(data))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return location.origin + location.pathname + "#join=" + b64;
+}
+
+function viewSettings() {
+  return `<div class="page">
+    <div class="topbar"><button class="iconbtn" data-act="home" aria-label="Terug">${ICON.back}</button><h2>Instellingen</h2></div>
+    ${isLocal() ? "" : `<div class="card stack"><h2>Partner uitnodigen</h2>
+      <p class="small muted" style="margin:0">Stuur deze link naar je partner (bv. via WhatsApp). Open hem op de gsm en kies wie je bent.</p>
+      <button class="btn primary block" data-act="share">Link delen</button>
+      <p class="small muted" style="margin:0">Of geef de duo-code: <code>${esc(S.duo)}</code></p>
+      <p class="small muted" style="margin:0">Op deze gsm ben je <b style="color:var(--ink)">${nameOf(S.me)}</b>. <button class="linkbtn" data-act="switch-me">Wisselen</button></p></div>`}
+    <form class="card stack" data-form="names"><h2>Namen</h2>
+      <label class="field">Speler 1<input name="p1" maxlength="20" value="${nameOf("p1")}"></label>
+      <label class="field">Speler 2<input name="p2" maxlength="20" value="${nameOf("p2")}"></label>
+      <button class="btn block">Opslaan</button></form>
+    <div class="card stack"><h2>Installeren</h2><p class="small muted" style="margin:0">Zet de app op je beginscherm: op iPhone via <b>Deel → Zet op beginscherm</b>, op Android via het menu <b>⋮ → App installeren</b>.</p></div>
+    <div class="card stack"><h2>Dit toestel</h2>
+      <button class="btn block" data-act="settings-reset">Ontkoppelen en opnieuw instellen</button>
+      <p class="small muted" style="margin:0">${isLocal() ? "Het spel en de statistieken op dit toestel worden dan gewist." : "Jullie spel en statistieken blijven bewaard in de database. Met de link of code kun je terug meedoen."}</p></div></div>`;
+}
+
+function lastMoveText(g, me) {
+  const m = g.lastMove;
+  if (!m) return `${nameOf(g.starter)} begint (trok een ${tile(g.starterDraw[g.starter]).num} tegen een ${tile(g.starterDraw[other(g.starter)]).num}).`;
+  const who = m.by === me && !isLocal() ? "Jij" : nameOf(m.by);
+  if (m.kind === "play") return `${who} legde ${m.placed.length} ${m.placed.length === 1 ? "tegel" : "tegels"}.`;
+  if (m.kind === "draw") return `${who} trok een tegel.`;
+  if (m.kind === "penalty") return `${who} was te laat en trok ${m.count} strafstenen.`;
+  return `${who} paste (de pot is leeg).`;
+}
+
+function viewGame() {
+  const g = game(), me = myId(g);
+  const local = isLocal();
+  if (local && g.status === "playing" && S.revealed !== g.turn + ":" + g.version) {
+    return `<button class="cover" data-act="reveal"><div><p style="opacity:.8;margin:0 0 6px">${lastMoveText(g, me)}</p>
+      <h2>Beurt van ${nameOf(g.turn)}</h2><p>Geef de gsm door en tik om je tegels te zien.</p></div></button>`;
+  }
+  const w = ensureWork(g, me);
+  const opp = other(me);
+  const melded = g.melded[me];
+  const table = w ? w.table : g.table;
+  const rack = sortRack(w ? w.rack : g.racks[me], S.sort);
+  const theirs = g.lastMove && g.lastMove.by !== me && g.lastMove.kind === "play" ? new Set(g.lastMove.placed) : new Set();
+  const fresh = new Set(g.lastDrawn?.[me] || []);
+  const hasSel = w && w.sel.size > 0;
+
+  let meldInfo = "";
+  if (w && !melded) {
+    const newSets = w.table.filter(s => s.every(id => !w.startTableIds.has(id)));
+    const val = newSets.reduce((sum, s) => sum + analyzeSet(s).value, 0);
+    meldInfo = `<span class="meld ${val >= INITIAL_MELD ? "ok" : ""}">Opening: ${val}/${INITIAL_MELD}</span>`;
+  }
+
+  const sets = table.map((set, i) => {
+    const a = analyzeSet(set);
+    const isNew = w && set.some(id => !w.startTableIds.has(id));
+    const bad = w && (!a.valid || w.invalid.includes(i));
+    const canDrop = hasSel && (melded || set.every(id => !w.startTableIds.has(id)));
+    return `<div class="set ${bad ? "bad" : ""} ${isNew ? "new" : ""}">${a.ordered.map(id => tileHTML(id, {
+      where: "table", sel: w && w.sel.has(id), theirs: theirs.has(id), mineNow: w && !w.startTableIds.has(id),
+      as: a.valid && isJoker(id) ? a.jokerAs[id] : null, locked: !w || (!melded && w.startTableIds.has(id)),
+    })).join("")}${canDrop ? `<button class="slot" data-drop="${i}" aria-label="Hierbij leggen">+</button>` : ""}</div>`;
+  }).join("");
+
+  const placed = w ? placedCount(w, g, me) : 0;
+  const canBackToRack = hasSel && [...w.sel].every(id => !w.startTableIds.has(id));
+  let primary = "";
+  if (w) {
+    primary = placed > 0 || JSON.stringify(w.table) !== JSON.stringify(g.table)
+      ? `<button class="btn primary grow" data-act="done" ${S.busy ? "disabled" : ""}>Klaar</button>`
+      : `<button class="btn primary grow" data-act="draw" ${S.busy ? "disabled" : ""}>${g.pool.length ? "Trek tegel" : "Passen"}</button>`;
+  }
+
+  let status;
+  if (g.status === "finished") status = `<b>Het spel is afgelopen.</b>`;
+  else if (w) status = `<b>${local ? nameOf(me) + ", jouw" : "Jouw"} beurt.</b> ${g.lastMove && g.lastMove.by !== me ? lastMoveText(g, me) : ""} ${meldInfo}${g.timer ? ` <span id="secs"></span>` : ""}`;
+  else status = `Wachten op <b>${nameOf(g.turn)}</b>… ${lastMoveText(g, me)}`;
+
+  return `<div class="game">
+    ${!S.connected ? `<div class="offline">Geen verbinding, we proberen opnieuw…</div>` : ""}
+    <div class="g-head">
+      <button class="iconbtn" data-act="home" aria-label="Naar start">${ICON.back}</button>
+      <div class="players">
+        <div class="pchip ${g.turn === me ? "turn" : ""}"><div class="nm">${local ? nameOf(me) : "Jij"}</div><div class="ct">${(w ? w.rack : g.racks[me]).length} tegels${g.melded[me] ? "" : " · nog openen"}</div></div>
+        <div class="pchip ${g.turn === opp ? "turn" : ""}"><div class="nm">${nameOf(opp)}</div><div class="ct">${g.racks[opp].length} tegels${g.melded[opp] ? "" : " · nog openen"}</div></div>
+      </div>
+      <div class="pool"><b>${g.pool.length}</b><span>in pot</span></div>
+    </div>
+    <div class="status">${status}</div>
+    ${w && g.timer ? `<div class="timer"><i></i></div>` : ""}
+    <main class="felt" aria-label="Tafel">
+      ${sets || `<div class="empty">${w ? "Selecteer tegels in je rek en tik op “Nieuwe rij” om ze uit te leggen." : "De tafel is nog leeg."}</div>`}
+      ${hasSel ? `<button class="slot wide" data-drop="new">+ Nieuwe rij</button>` : ""}
+    </main>
+    <div class="controls">
+      ${w ? `<button class="btn" data-act="reset" ${placed || JSON.stringify(w.table) !== JSON.stringify(g.table) ? "" : "disabled"}>Terugzetten</button>` : ""}
+      <button class="btn ${w ? "" : "grow"}" data-act="sort">Sorteer: ${S.sort === "color" ? "kleur" : "getal"}</button>
+      ${primary}
+    </div>
+    <div class="rack" aria-label="Jouw rek">
+      ${rack.map(id => tileHTML(id, { where: "rack", sel: w && w.sel.has(id), fresh: fresh.has(id) })).join("")}
+      ${canBackToRack ? `<button class="slot" data-drop="rack">↩ Terug naar rek</button>` : ""}
+    </div>
+    ${g.status === "finished" && !S.hideResult ? resultOverlay(g, me) : ""}
+  </div>`;
+}
+
+function resultOverlay(g, me) {
+  const r = g.result;
+  const title = !r.winner ? "Gelijkspel!" : isLocal() ? `${nameOf(r.winner)} wint!` : r.winner === me ? "Jij wint! 🎉" : `${nameOf(r.winner)} wint`;
+  const how = r.reason === "out" ? `${nameOf(r.winner)} heeft alle tegels uitgelegd.` : "De pot is leeg en niemand kan nog spelen: het laagste rek wint.";
+  const rackRow = p => `<p class="small" style="margin:10px 0 0"><b>${nameOf(p)}</b> · ${r.scores[p] > 0 ? "+" : ""}${r.scores[p]} punten${g.racks[p].length ? ` · rek ${r.rackValues[p]}` : ""}</p>
+    ${g.racks[p].length ? `<div class="mini-rack">${sortRack(g.racks[p]).map(id => tileHTML(id)).join("")}</div>` : ""}`;
+  return `<div class="overlay"><div class="card">
+    <div class="result-big">${title}</div><p class="muted small" style="margin:0">${how}</p>
+    ${rackRow("p1")}${rackRow("p2")}
+    <div class="stack" style="margin-top:14px">
+      <button class="btn primary block" data-act="home">Naar het scorebord</button>
+      <button class="btn ghost block" data-act="hide-result">Tafel bekijken</button></div></div></div>`;
+}
+
+/* ── events ────────────────────────────────────────────────────────────── */
+let toastTimer;
+function toast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg; el.classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("show"), 3200);
+}
+
+const ALPHA = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+const newCode = () => Array.from(crypto.getRandomValues(new Uint32Array(8)), n => ALPHA[n % ALPHA.length]).join("");
+
+function parseFirebaseConfig(text) {
+  const out = {};
+  for (const m of text.matchAll(/["']?(\w+)["']?\s*:\s*["']([^"']+)["']/g)) out[m[1]] = m[2];
+  if (!out.apiKey || !out.projectId) throw new Error("Ik vind geen apiKey en projectId. Plak het volledige firebaseConfig-blok.");
+  if (!out.databaseURL) throw new Error("De databaseURL ontbreekt. Maak eerst de Realtime Database aan (stap 2) en kopieer daarna de configuratie opnieuw.");
+  return out;
+}
+
+$app.addEventListener("click", e => {
+  const t = e.target.closest("[data-tile],[data-drop],[data-act]");
+  if (!t) return;
+  if (t.dataset.tile) { selectTile(+t.dataset.tile, t.dataset.where); return; }
+  if (t.dataset.drop) {
+    const d = t.dataset.drop;
+    moveSelection(d === "new" ? { newSet: true } : d === "rack" ? { rack: true } : { set: +d });
+    return;
+  }
+  const act = t.dataset.act;
+  const g = game();
+  switch (act) {
+    case "setup-online": S.sub = "firebase"; S.formError = null; render(); break;
+    case "setup-local": S.sub = "local"; render(); break;
+    case "setup-back": S.sub = S.sub === "duo" ? "firebase" : "start"; S.formError = null; render(); break;
+    case "retry": connect(); break;
+    case "iam": S.me = t.dataset.p; store.set("rummi.me", S.me); S.view = "home"; render(); break;
+    case "home": S.view = "home"; S.hideResult = false; render(); break;
+    case "stats": S.view = "stats"; render(); break;
+    case "settings": S.view = "settings"; render(); break;
+    case "open-game": S.view = "game"; S.hideResult = false; render(); break;
+    case "hide-result": S.hideResult = true; render(); break;
+    case "reveal": S.revealed = g.turn + ":" + g.version; S.work = null; render(); break;
+    case "new-game": {
+      const timer = !!document.getElementById("timer-opt")?.checked;
+      store.set("rummi.timer", timer);
+      startNewGame(timer);
+      break;
+    }
+    case "abandon":
+      if (confirm("Dit spel stoppen? Het telt niet mee in de statistieken.")) {
+        transact(doc => { if (!doc) return; doc.game = null; return doc; });
+      }
+      break;
+    case "sort": S.sort = S.sort === "color" ? "number" : "color"; store.set("rummi.sort", S.sort); render(); break;
+    case "reset": resetTurn(); break;
+    case "done": finishTurn(); break;
+    case "draw": drawTile(); break;
+    case "switch-me": S.me = null; store.del("rummi.me"); render(); break;
+    case "share": {
+      const url = inviteLink();
+      const text = `Speel Rummikub met mij in Rummi Duo! Open deze link op je gsm:`;
+      if (navigator.share) navigator.share({ title: "Rummi Duo", text, url }).catch(() => {});
+      else navigator.clipboard?.writeText(url).then(() => toast("Link gekopieerd."), () => prompt("Kopieer deze link:", url));
+      break;
+    }
+    case "settings-reset":
+      if (!confirm(isLocal() ? "Alles op dit toestel wissen en opnieuw beginnen?" : "Dit toestel ontkoppelen?")) break;
+      if (isLocal()) store.del("rummi.localdoc");
+      if (S.unsub) { try { S.unsub(); } catch {} }
+      ["rummi.cfg", "rummi.duo", "rummi.me"].forEach(store.del);
+      Object.assign(S, { cfg: window.RUMMI_FIREBASE ? { mode: "firebase", firebase: window.RUMMI_FIREBASE } : null,
+        duo: null, me: null, doc: undefined, error: null, sub: null, view: "setup", work: null });
+      render();
+      break;
+  }
+});
+
+$app.addEventListener("submit", async e => {
+  e.preventDefault();
+  const f = e.target, data = Object.fromEntries(new FormData(f));
+  const clean = s => String(s || "").trim().slice(0, 20);
+  S.formError = null;
+  switch (f.dataset.form) {
+    case "local":
+      S.cfg = { mode: "local" }; store.set("rummi.cfg", S.cfg);
+      store.set("rummi.localdoc", { created: Date.now(), players: { p1: { name: clean(data.p1) }, p2: { name: clean(data.p2) } }, history: {}, game: null });
+      S.sub = null; S.view = "home"; connect();
+      break;
+    case "firebase":
+      try { S.cfg = { mode: "firebase", firebase: parseFirebaseConfig(data.cfg) }; store.set("rummi.cfg", S.cfg); S.sub = "duo"; }
+      catch (err) { S.formError = err.message; }
+      render();
+      break;
+    case "create": {
+      S.duo = newCode(); S.me = "p1";
+      S.view = "home"; S.sub = null;
+      await connect();
+      const ok = await transact(doc => doc ? undefined : {
+        created: Date.now(), players: { p1: { name: clean(data.p1) }, p2: { name: clean(data.p2) } }, game: null,
+      }, "Aanmaken mislukt. Controleer je Firebase-gegevens en de databaseregels.");
+      if (ok) { store.set("rummi.duo", S.duo); store.set("rummi.me", S.me); S.view = "settings"; render(); toast("Duo aangemaakt! Nodig nu je partner uit."); }
+      break;
+    }
+    case "join":
+      S.duo = String(data.code).trim().toUpperCase(); S.me = null;
+      store.set("rummi.duo", S.duo); store.del("rummi.me");
+      S.sub = null; S.view = "home"; connect();
+      break;
+    case "names":
+      transact(doc => { if (!doc) return; doc.players = { p1: { name: clean(data.p1) || "Speler 1" }, p2: { name: clean(data.p2) || "Speler 2" } }; return doc; })
+        .then(ok => ok && toast("Namen opgeslagen."));
+      break;
+  }
+});
+
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+window.__rummi = S; // handy for debugging
+boot();
+</script>
+</body>
+</html>
