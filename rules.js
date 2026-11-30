@@ -145,7 +145,7 @@ export function drawForStart(rng = Math.random) {
   }
 }
 
-export function newGame({ timer = false, rng = Math.random, now = Date.now() } = {}) {
+export function newGame({ timer = 0, rng = Math.random, now = Date.now() } = {}) {
   const start = drawForStart(rng);
   const all = shuffle(Array.from({ length: 106 }, (_, i) => i), rng);
   return {

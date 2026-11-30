@@ -194,6 +194,13 @@ table.hist td.n { text-align: right; } table.hist th.n { text-align: right; }
 .rack { background: var(--surface); border-top: 1px solid var(--line); padding: 12px 10px calc(env(safe-area-inset-bottom) + 12px);
   display: flex; flex-wrap: wrap; gap: 6px 5px; max-height: 38dvh; overflow-y: auto; align-content: flex-start; justify-content: center; }
 .meld { font-variant-numeric: tabular-nums; }
+.seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 8px 0; }
+.seg label { position: relative; }
+.seg input { position: absolute; opacity: 0; inset: 0; margin: 0; pointer-events: none; }
+.seg span { display: grid; place-items: center; min-height: 44px; padding: 4px; border-radius: 12px; border: 1px solid var(--line);
+  background: var(--surface); font-weight: 600; font-size: 14px; text-align: center; line-height: 1.15; }
+.seg input:checked + span { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.seg input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
 .rgrp { display: inline-flex; gap: 5px; padding: 4px; margin: -4px 8px; border-radius: 11px; background: var(--good-soft); box-shadow: inset 0 0 0 1.5px var(--good); }
 /* dragging */
 .can-drag .tile[data-tile]:not(.locked) { touch-action: none; }
@@ -237,9 +244,13 @@ import {
   computeStats, rackValue, other, INITIAL_MELD, splitRunOnDuplicate,
 } from "./rules.js";
 
-const APP_VERSION = "1 dec · 6";   // shown in the settings, to compare both phones
+const APP_VERSION = "1 dec · 7";   // shown in the settings, to compare both phones
 const FIREBASE_VERSION = "10.14.1";
-const TURN_SECONDS = 60;
+const TIMER_CHOICES = [30, 60, 90, 0];   // seconds per turn, 0 = no limit
+// Seconds per turn of a game. Older games stored true/false (true meant one minute).
+const turnSeconds = g => (g.timer === true ? 60 : +g.timer || 0);
+// The last choice on this phone (older versions stored true/false).
+const savedTimer = () => { const t = store.get("rummi.timer", 0); return t === true ? 60 : TIMER_CHOICES.includes(+t) ? +t : 0; };
 const $app = document.getElementById("app");
 
 /* ── tiny storage helpers (storage can be blocked: never crash on it) ── */
@@ -464,7 +475,8 @@ function ensureWork(g, me) {
         && g.table.flat().every(id => draft.table.flat().includes(id))) { table = draft.table; rack = draft.rack; }
   }
   S.work = { gameId: g.id, version: g.version, table, rack, sel: new Set(), invalid: [], startTableIds: new Set(g.table.flat()) };
-  S.timerEnd = g.timer ? Date.now() + TURN_SECONDS * 1000 : null;
+  S.timerTotal = turnSeconds(g) * 1000;
+  S.timerEnd = S.timerTotal ? Date.now() + S.timerTotal : null;
   S.timerFired = false;
   return S.work;
 }
@@ -556,7 +568,7 @@ setInterval(() => {
   const left = Math.max(0, S.timerEnd - Date.now());
   const bar = document.querySelector(".timer");
   if (bar) {
-    bar.querySelector("i").style.width = (left / (TURN_SECONDS * 10)) + "%";
+    bar.querySelector("i").style.width = (100 * left / S.timerTotal) + "%";
     bar.classList.toggle("low", left < 10000);
     const t = document.getElementById("secs"); if (t) t.textContent = Math.ceil(left / 1000) + " s";
   }
@@ -697,7 +709,7 @@ function viewHome() {
     gameCard = `<div class="card stack">
       <div class="row"><h2 style="flex:1;margin:0">Spel bezig</h2>
       <span class="pill ${mine ? "go" : "wait"}">${isLocal() ? `Beurt van ${nameOf(g.turn)}` : mine ? "Jouw beurt" : `Beurt van ${nameOf(g.turn)}`}</span></div>
-      <p class="small muted" style="margin:0">${nameOf("p1")}: ${g.racks.p1.length} tegels · ${nameOf("p2")}: ${g.racks.p2.length} tegels · ${g.pool.length} in de pot${g.timer ? " · met tijdslimiet" : ""}</p>
+      <p class="small muted" style="margin:0">${nameOf("p1")}: ${g.racks.p1.length} tegels · ${nameOf("p2")}: ${g.racks.p2.length} tegels · ${g.pool.length} in de pot${turnSeconds(g) ? ` · ${turnSeconds(g)} seconden per beurt` : ""}</p>
       <button class="btn primary block" data-act="open-game">Verder spelen</button>
       <button class="btn ghost block small" data-act="abandon">Spel stoppen (telt niet mee)</button></div>`;
   } else {
@@ -705,8 +717,10 @@ function viewHome() {
     gameCard = `<div class="card stack">
       ${last ? `<p class="small muted" style="margin:0">Laatste spel: ${last.winner ? `<b style="color:var(--ink)">${nameOf(last.winner)}</b> won met ${last.scores[last.winner]} punten` : "gelijkspel"}. <button class="linkbtn" data-act="open-game">Bekijk</button></p>` : ""}
       <h2 style="margin:0">Nieuw spel</h2>
-      <label class="check"><input type="checkbox" id="timer-opt" ${store.get("rummi.timer", false) ? "checked" : ""}>
-        <span><b>Tijdslimiet van 1 minuut per beurt</b><br><span class="small muted">Ben je niet op tijd klaar, dan gaan je tegels terug en trek je een tegel. Handig als jullie tegelijk spelen.</span></span></label>
+      <div><b>Tijdslimiet per beurt</b>
+        <div class="seg" role="radiogroup" aria-label="Tijdslimiet per beurt">${TIMER_CHOICES.map(t => `<label>
+          <input type="radio" name="timer-opt" value="${t}" ${savedTimer() === t ? "checked" : ""}><span>${t ? t + " sec" : "Geen limiet"}</span></label>`).join("")}</div>
+        <p class="small muted" style="margin:0">Ben je niet op tijd klaar, dan gaan je tegels terug en trek je een tegel.</p></div>
       <button class="btn primary block" data-act="new-game" ${S.busy ? "disabled" : ""}>Start nieuw spel</button></div>`;
   }
   return `<div class="page">
@@ -840,7 +854,7 @@ function viewGame() {
 
   let status;
   if (g.status === "finished") status = `<b>Het spel is afgelopen.</b>`;
-  else if (w) status = `<b>${local ? nameOf(me) + ", jouw" : "Jouw"} beurt.</b> ${g.lastMove && g.lastMove.by !== me ? lastMoveText(g, me) : ""} ${meldInfo}${g.timer ? ` <span id="secs"></span>` : ""}`;
+  else if (w) status = `<b>${local ? nameOf(me) + ", jouw" : "Jouw"} beurt.</b> ${g.lastMove && g.lastMove.by !== me ? lastMoveText(g, me) : ""} ${meldInfo}${turnSeconds(g) ? ` <span id="secs"></span>` : ""}`;
   else status = `Wachten op <b>${nameOf(g.turn)}</b>… ${lastMoveText(g, me)}`;
 
   return `<div class="game ${w ? "can-drag" : ""}">
@@ -854,7 +868,7 @@ function viewGame() {
       <div class="pool"><b>${g.pool.length}</b><span>in pot</span></div>
     </div>
     <div class="status">${status}</div>
-    ${w && g.timer ? `<div class="timer"><i></i></div>` : ""}
+    ${w && turnSeconds(g) ? `<div class="timer"><i></i></div>` : ""}
     <main class="felt" aria-label="Tafel">
       ${sets || `<div class="empty">${w ? "Sleep tegels uit je rek naar de tafel, of tik ze aan en kies “Nieuwe rij”." : "De tafel is nog leeg."}</div>`}
       ${hasSel ? `<button class="slot wide" data-drop="new">+ Nieuwe rij</button>` : ""}
@@ -982,7 +996,7 @@ $app.addEventListener("click", e => {
     case "hide-result": S.hideResult = true; render(); break;
     case "reveal": S.revealed = g.turn + ":" + g.version; S.work = null; render(); break;
     case "new-game": {
-      const timer = !!document.getElementById("timer-opt")?.checked;
+      const timer = +($app.querySelector('input[name="timer-opt"]:checked')?.value || 0);
       store.set("rummi.timer", timer);
       startNewGame(timer);
       break;

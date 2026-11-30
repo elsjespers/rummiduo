@@ -1,7 +1,7 @@
 // Rummi Duo offline support: the app's own files are fetched fresh when online (so updates
 // arrive) and come from the cache when offline. The game itself always syncs via Firebase.
 // It only controls this app's own folder, so it never touches other apps on the same site.
-const CACHE = "rummiduo-v6";
+const CACHE = "rummiduo-v7";
 const FILES = ["./", "index.html", "rules.js", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png", "icon-180.png"];
 const CACHEABLE = url => url.origin === location.origin || url.host === "fonts.googleapis.com" || url.host === "fonts.gstatic.com"
   || (url.host === "www.gstatic.com" && url.pathname.startsWith("/firebasejs/"));

@@ -12,8 +12,8 @@ bewaard zodat je altijd verder kunt spelen, en de app houdt bij wie hoeveel spel
   jokers (ook terugwinnen door ze te vervangen), een tegel trekken als je niet kunt of wilt
   spelen, en de officiële puntentelling (joker op je rek = 30).
 - **Pot leeg**: kan niemand nog spelen, dan wint het laagste rek.
-- **Optionele tijdslimiet** van 1 minuut per beurt: ben je niet klaar, dan gaan je tegels terug en
-  trek je een tegel. Per spel aan of uit te zetten.
+- **Tijdslimiet per beurt** bij elk nieuw spel te kiezen: 30, 60 of 90 seconden, of geen limiet.
+  Ben je niet op tijd klaar, dan gaan je tegels terug en trek je een tegel.
 - **Verder spelen wanneer je wilt**: elke zet wordt meteen opgeslagen. Een half afgewerkte beurt
   wordt ook op je gsm bewaard.
 - **Statistieken**: gewonnen spellen, winstpercentage, totaal aantal punten, beste score,
