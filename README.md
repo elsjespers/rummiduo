@@ -56,7 +56,7 @@ De twee gsm's praten met elkaar via een gratis Firebase Realtime Database van Go
 4. Klik op het tandwiel → **Project settings** → onderaan het icoon **&lt;/&gt;** (Web app) →
    geef een naam en klik **Register app**.
 5. Kopieer het blok `const firebaseConfig = { … }` (de regel met `databaseURL` moet erin staan).
-6. Open de app (https://elsjespers.github.io/rummiduo/), kies **Online samen spelen**, plak het blok en maak jullie duo aan.
+6. Deze configuratie staat al ingebouwd bovenaan `index.html`. Open de app (https://elsjespers.github.io/rummiduo/) en maak jullie duo aan.
 7. Ga naar **Instellingen → Link delen** en stuur de link naar je partner. Die opent hem en
    kiest wie hij of zij is. Klaar!
 
