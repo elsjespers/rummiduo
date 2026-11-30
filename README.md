@@ -13,7 +13,7 @@ bewaard zodat je altijd verder kunt spelen, en de app houdt bij wie hoeveel spel
   spelen, en de officiële puntentelling (joker op je rek = 30).
 - **Pot leeg**: kan niemand nog spelen, dan wint het laagste rek.
 - **Optionele tijdslimiet** van 1 minuut per beurt: ben je niet klaar, dan gaan je tegels terug en
-  trek je 3 strafstenen (officiële regel). Per spel aan of uit te zetten.
+  trek je een tegel. Per spel aan of uit te zetten.
 - **Verder spelen wanneer je wilt**: elke zet wordt meteen opgeslagen. Een half afgewerkte beurt
   wordt ook op je gsm bewaard.
 - **Statistieken**: gewonnen spellen, winstpercentage, totaal aantal punten, beste score,

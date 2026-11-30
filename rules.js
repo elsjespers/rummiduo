@@ -6,7 +6,6 @@ export const COLOR_NAMES = ["zwart", "rood", "blauw", "oranje"];
 export const JOKER_PENALTY = 30;   // a joker left on your rack counts 30 points
 export const INITIAL_MELD = 30;    // the first meld must be worth at least 30 points
 export const RACK_START = 14;      // each player starts with 14 tiles
-export const TIMEOUT_PENALTY = 3;  // tiles drawn when the turn time runs out
 
 export function tile(id) {
   if (id >= 104) return { id, joker: true, color: -1, num: 0 };
@@ -192,14 +191,15 @@ export function applyPlay(game, me, table, rack, placed, now = Date.now()) {
   return g;
 }
 
-// Draws n tiles (1 normally, 3 as time-out penalty). With an empty pool this is a pass.
-export function applyDraw(game, me, n = 1, now = Date.now()) {
+// Draws n tiles. late = the turn time ran out (the player's tiles went back, one tile is drawn).
+// With an empty pool this is a pass.
+export function applyDraw(game, me, n = 1, now = Date.now(), late = false) {
   const g = clone(game);
   const drawn = g.pool.splice(0, n);
   g.racks[me] = g.racks[me].concat(drawn);
   g.lastDrawn[me] = drawn;
   if (drawn.length) g.passes = 0; else g.passes += 1;
-  const kind = drawn.length === 0 ? "pass" : n > 1 ? "penalty" : "draw";
+  const kind = drawn.length === 0 ? "pass" : late ? "late" : "draw";
   endTurn(g, me, { kind, count: drawn.length }, now);
   // Pool empty and both players passed in a row: nobody can move any more.
   if (!g.pool.length && g.passes >= 2) finish(g, null, "blocked", now);

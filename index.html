@@ -187,6 +187,7 @@ table.hist td.n { text-align: right; } table.hist th.n { text-align: right; }
 .rack { background: var(--surface); border-top: 1px solid var(--line); padding: 12px 10px calc(env(safe-area-inset-bottom) + 12px);
   display: flex; flex-wrap: wrap; gap: 6px 5px; max-height: 38dvh; overflow-y: auto; align-content: flex-start; justify-content: center; }
 .meld { font-variant-numeric: tabular-nums; }
+.rgrp { display: inline-flex; gap: 5px; padding: 4px; margin: -4px 8px; border-radius: 11px; background: var(--good-soft); box-shadow: inset 0 0 0 1.5px var(--good); }
 /* dragging */
 .can-drag .tile[data-tile]:not(.locked) { touch-action: none; }
 .tile.drag-src { opacity: .25; }
@@ -226,7 +227,7 @@ body.in-game #toast { bottom: calc(env(safe-area-inset-bottom) + 40dvh); }
 <script type="module">
 import {
   tile, isJoker, analyzeSet, validateTurn, sortRack, newGame, applyPlay, applyDraw, historyEntry,
-  computeStats, rackValue, other, INITIAL_MELD, TIMEOUT_PENALTY,
+  computeStats, rackValue, other, INITIAL_MELD,
 } from "./rules.js";
 
 const FIREBASE_VERSION = "10.14.1";
@@ -385,7 +386,7 @@ function notifyOpponent(next) {
   } else {
     const m = next.lastMove;
     const what = m.kind === "play" ? `legde ${m.placed.length} ${m.placed.length === 1 ? "tegel" : "tegels"}`
-      : m.kind === "draw" ? "trok een tegel" : m.kind === "penalty" ? "was te laat en trok strafstenen" : "paste";
+      : m.kind === "draw" ? "trok een tegel" : m.kind === "late" ? "was te laat en trok een tegel" : m.kind === "penalty" ? "was te laat en trok strafstenen" : "paste";
     msg = `${myName} ${what}. Jouw beurt!`;
   }
   sendPush(topic, "Rummi Duo", msg);
@@ -530,14 +531,14 @@ function drawTile() {
   commitTurn((cur, p) => applyDraw(cur, p, 1));
 }
 
-// Official time limit: unfinished turn → everything back and three penalty tiles; nothing done → one tile.
+// Time limit: when it runs out, everything goes back to how it was and you draw one tile.
 function onTimeout() {
   const g = game(), me = myId(g), w = S.work;
   if (!w || S.timerFired) return;
   S.timerFired = true;
   const changed = JSON.stringify(w.table) !== JSON.stringify(g.table) || placedCount(w, g, me) > 0;
-  toast(changed ? `De tijd is om: je tegels gaan terug en je trekt ${TIMEOUT_PENALTY} strafstenen.` : "De tijd is om: je trekt een tegel.");
-  commitTurn((cur, p) => applyDraw(cur, p, changed ? TIMEOUT_PENALTY : 1));
+  toast(changed ? "De tijd is om: je tegels gaan terug en je trekt een tegel." : "De tijd is om: je trekt een tegel.");
+  commitTurn((cur, p) => applyDraw(cur, p, 1, Date.now(), true));
 }
 setInterval(() => {
   if (!S.timerEnd || S.view !== "game") return;
@@ -679,7 +680,7 @@ function viewHome() {
       ${last ? `<p class="small muted" style="margin:0">Laatste spel: ${last.winner ? `<b style="color:var(--ink)">${nameOf(last.winner)}</b> won met ${last.scores[last.winner]} punten` : "gelijkspel"}. <button class="linkbtn" data-act="open-game">Bekijk</button></p>` : ""}
       <h2 style="margin:0">Nieuw spel</h2>
       <label class="check"><input type="checkbox" id="timer-opt" ${store.get("rummi.timer", false) ? "checked" : ""}>
-        <span><b>Tijdslimiet van 1 minuut per beurt</b><br><span class="small muted">Officiële regel: ben je niet op tijd klaar, dan gaan je tegels terug en trek je 3 strafstenen. Handig als jullie tegelijk spelen.</span></span></label>
+        <span><b>Tijdslimiet van 1 minuut per beurt</b><br><span class="small muted">Ben je niet op tijd klaar, dan gaan je tegels terug en trek je een tegel. Handig als jullie tegelijk spelen.</span></span></label>
       <button class="btn primary block" data-act="new-game" ${S.busy ? "disabled" : ""}>Start nieuw spel</button></div>`;
   }
   return `<div class="page">
@@ -762,6 +763,7 @@ function lastMoveText(g, me) {
   const who = m.by === me && !isLocal() ? "Jij" : nameOf(m.by);
   if (m.kind === "play") return `${who} legde ${m.placed.length} ${m.placed.length === 1 ? "tegel" : "tegels"}.`;
   if (m.kind === "draw") return `${who} trok een tegel.`;
+  if (m.kind === "late") return `${who} was te laat en trok een tegel.`;
   if (m.kind === "penalty") return `${who} was te laat en trok ${m.count} strafstenen.`;
   return `${who} paste (de pot is leeg).`;
 }
@@ -836,11 +838,32 @@ function viewGame() {
       ${primary}
     </div>
     <div class="rack" aria-label="Jouw rek">
-      ${rack.map(id => tileHTML(id, { where: "rack", sel: w && w.sel.has(id), fresh: fresh.has(id) })).join("")}
+      ${rackHTML(rack, id => tileHTML(id, { where: "rack", sel: w && w.sel.has(id), fresh: fresh.has(id) }))}
       ${canBackToRack ? `<button class="slot" data-drop="rack">↩ Terug naar rek</button>` : ""}
     </div>
     ${g.status === "finished" && !S.hideResult ? resultOverlay(g, me) : ""}
   </div>`;
+}
+
+// Rack tiles in order. Sorted by number, a number you hold in 3 or 4 different colours is a group
+// you can lay down: those tiles get a little space around them and a soft frame.
+// A duplicate (the same colour twice) is shown just after the group.
+function rackHTML(rack, render) {
+  if (S.sort !== "number") return rack.map(render).join("");
+  let html = "";
+  for (let i = 0; i < rack.length;) {
+    const t = tile(rack[i]);
+    if (t.joker) { html += render(rack[i++]); continue; }
+    let j = i;
+    while (j < rack.length && !isJoker(rack[j]) && tile(rack[j]).num === t.num) j++;
+    const same = rack.slice(i, j), group = [], extra = [], colors = new Set();
+    for (const id of same) { const c = tile(id).color; if (colors.has(c)) extra.push(id); else { colors.add(c); group.push(id); } }
+    html += group.length >= 3
+      ? `<span class="rgrp" title="Groep die je kunt leggen">${group.map(render).join("")}</span>${extra.map(render).join("")}`
+      : same.map(render).join("");
+    i = j;
+  }
+  return html;
 }
 
 function resultOverlay(g, me) {
