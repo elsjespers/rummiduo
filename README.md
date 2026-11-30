@@ -22,11 +22,27 @@ bewaard zodat je altijd verder kunt spelen, en de app houdt bij wie hoeveel spel
 
 ## Zo speel je
 
-Tik tegels aan om ze te selecteren (ze schuiven omhoog). Tik daarna op **+** achter een rij om ze
-erbij te leggen, op **+ Nieuwe rij** om een nieuwe rij te beginnen, of op **↩ Terug naar rek**.
+**Slepen:** sleep een tegel met je vinger naar een rij op tafel om hem erbij te leggen, naar een
+lege plek op de tafel voor een nieuwe rij, of terug naar je rek.
+**Tikken** kan ook: tik tegels aan (ze schuiven omhoog) en sleep er één van, dan gaan ze allemaal
+mee. Of tik op **+** achter een rij, op **+ Nieuwe rij** of op **↩ Terug naar rek**.
 Rijen worden automatisch in de juiste volgorde gezet; ongeldige rijen krijgen een rode rand.
 Druk op **Klaar** om je beurt te beëindigen, of **Trek tegel** als je niets legt.
 **Terugzetten** zet alles terug zoals bij het begin van je beurt.
+
+## Meldingen als het jouw beurt is
+
+Een web-app kan zelf geen meldingen sturen als ze gesloten is. Daarvoor gebruikt Rummi Duo de
+gratis app **ntfy** (Android en iPhone, geen account nodig).
+
+1. Installeer **ntfy** uit de Play Store of App Store.
+2. In Rummi Duo: **Instellingen (tandwiel) → Meldingen aanzetten**. Je krijgt een code.
+3. In ntfy: tik op **+**, plak de code bij *Topic*, laat de server op *ntfy.sh* staan en tik
+   **Subscribe**.
+4. Tik in Rummi Duo op **Testmelding**.
+
+Elk van jullie doet dit op de eigen gsm. Is de app open, dan trilt je gsm ook en staat er
+"● Jouw beurt" in de titel.
 
 ## Eenmalig instellen (± 5 minuten)
 

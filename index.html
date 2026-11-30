@@ -187,6 +187,18 @@ table.hist td.n { text-align: right; } table.hist th.n { text-align: right; }
 .rack { background: var(--surface); border-top: 1px solid var(--line); padding: 12px 10px calc(env(safe-area-inset-bottom) + 12px);
   display: flex; flex-wrap: wrap; gap: 6px 5px; max-height: 38dvh; overflow-y: auto; align-content: flex-start; justify-content: center; }
 .meld { font-variant-numeric: tabular-nums; }
+/* dragging */
+.can-drag .tile[data-tile]:not(.locked) { touch-action: none; }
+.tile.drag-src { opacity: .25; }
+.drag-ghost { position: fixed; left: 0; top: 0; z-index: 60; pointer-events: none; display: flex; gap: 3px; will-change: transform;
+  filter: drop-shadow(0 10px 14px rgba(0,0,0,.35)); }
+.drag-ghost .tile { transform: scale(1.12); }
+.felt .set.set.drop-hover { border-color: #F5C542; border-style: solid; background: rgba(245,197,66,.18); }
+.felt.drop-hover { box-shadow: inset 0 0 0 3px rgba(255,255,255,.55), inset 0 2px 10px rgba(0,0,0,.25); }
+.rack.drop-hover { background: var(--accent-soft); }
+body.dragging, body.dragging * { cursor: grabbing !important; }
+.topic { display: flex; gap: 8px; align-items: center; }
+.topic code { flex: 1; padding: 10px 12px; font-size: 15px; overflow-wrap: anywhere; }
 .meld.ok { color: var(--good); font-weight: 600; }
 
 /* overlays */
@@ -336,7 +348,47 @@ function onDoc() {
   // A finished or replaced game: leave its drafts behind.
   if (S.work && (!g || S.work.gameId !== g.id || S.work.version !== g.version)) S.work = null;
   if (!g && S.view === "game") S.view = "home";
+  // Opponent just moved while the app is open: buzz and say so.
+  const key = g ? g.id + ":" + g.version : null;
+  if (!isLocal() && g && S.lastSeen && S.lastSeen !== key && g.status === "playing" && g.turn === S.me) {
+    try { navigator.vibrate && navigator.vibrate([120, 60, 120]); } catch {}
+    toast(`${nameOf(other(S.me))} heeft gespeeld. Jouw beurt!`);
+  }
+  S.lastSeen = key;
+  document.title = !isLocal() && g && g.status === "playing" && g.turn === S.me ? "● Jouw beurt · Rummi Duo" : "Rummi Duo";
   render();
+}
+
+/* ── push notifications via ntfy (free app, no server of our own needed) ──
+   Each phone that wants notifications gets a secret topic, stored with its player.
+   After a move, the other phone posts a short message to that topic. */
+const APP_URL = location.origin + location.pathname;
+function sendPush(topic, title, message) {
+  if (!topic) return Promise.resolve(false);
+  // A plain text/plain POST to the root, so the browser needs no CORS preflight.
+  return fetch("https://ntfy.sh/", { method: "POST", keepalive: true,
+    body: JSON.stringify({ topic, title, message, click: APP_URL, tags: ["game_die"], priority: 4 }) })
+    .then(r => r.ok, () => false);
+}
+function notifyOpponent(next) {
+  if (isLocal() || !next) return;
+  const me = S.me, opp = other(me);
+  const topic = players()[opp]?.ntfy;
+  if (!topic) return;
+  const myName = players()[me]?.name || "Je partner";
+  let msg;
+  if (next.status === "finished") {
+    const r = next.result;
+    msg = r.winner === me ? `${myName} heeft gewonnen met ${r.scores[me]} punten.` : r.winner ? `Jij hebt gewonnen met ${r.scores[opp]} punten! 🎉` : "Het spel eindigde gelijk.";
+  } else if (next.version === 1) {
+    msg = `${myName} startte een nieuw spel. ${next.turn === opp ? "Jij mag beginnen!" : `${myName} begint.`}`;
+  } else {
+    const m = next.lastMove;
+    const what = m.kind === "play" ? `legde ${m.placed.length} ${m.placed.length === 1 ? "tegel" : "tegels"}`
+      : m.kind === "draw" ? "trok een tegel" : m.kind === "penalty" ? "was te laat en trok strafstenen" : "paste";
+    msg = `${myName} ${what}. Jouw beurt!`;
+  }
+  sendPush(topic, "Rummi Duo", msg);
 }
 
 function boot() {
@@ -363,27 +415,31 @@ async function transact(fn, failMsg = "Dat lukte niet. Probeer opnieuw.") {
 function commitTurn(apply) {
   const g = game(), me = myId(g);
   const expect = { id: g.id, version: g.version };
+  let committed = null;
   return transact(doc => {
     if (!doc || !doc.game) return;
     const cur = JSON.parse(doc.game);
     if (cur.id !== expect.id || cur.version !== expect.version || cur.turn !== me || cur.status !== "playing") return;
     const next = apply(cur, me);
+    committed = next;
     doc.game = JSON.stringify(next);
     if (next.status === "finished") { doc.history = doc.history || {}; doc.history[next.id] = historyEntry(next); }
     return doc;
   }, "Je zet kon niet worden opgeslagen. Het spel is intussen veranderd of je bent offline.").then(ok => {
-    if (ok) { store.del(draftKey(g)); S.work = null; S.timerEnd = null; }
+    if (ok) { store.del(draftKey(g)); S.work = null; S.timerEnd = null; notifyOpponent(committed); }
     return ok;
   });
 }
 
 function startNewGame(timer) {
+  let started = null;
   return transact(doc => {
     if (!doc) return;
     if (doc.game && JSON.parse(doc.game).status === "playing") return;
-    doc.game = JSON.stringify(newGame({ timer }));
+    started = newGame({ timer });
+    doc.game = JSON.stringify(started);
     return doc;
-  }, "Er is al een spel bezig.").then(ok => { if (ok) { S.view = "game"; S.revealed = null; render(); } });
+  }, "Er is al een spel bezig.").then(ok => { if (ok) { S.view = "game"; S.revealed = null; render(); notifyOpponent(started); } });
 }
 
 /* ── my turn: working copy ─────────────────────────────────────────────── */
@@ -424,9 +480,12 @@ function selectTile(id, where) {
 }
 
 function moveSelection(target) {
+  if (S.work && S.work.sel.size) moveTiles([...S.work.sel], target);
+}
+function moveTiles(ids, target) {
   const g = game(), me = myId(g), w = S.work;
-  if (!w || !w.sel.size) return;
-  const ids = [...w.sel];
+  if (!w || !ids.length) return;
+  const moving = new Set(ids);
   if (target.rack && ids.some(id => w.startTableIds.has(id))) {
     toast("Tegels die al op tafel lagen, kunnen niet naar je rek.");
     return;
@@ -436,13 +495,13 @@ function moveSelection(target) {
     toast(`Bij je openingszet mag je nog niets aanleggen bij de rijen op tafel.`);
     return;
   }
-  for (const s of w.table) for (let k = s.length - 1; k >= 0; k--) if (w.sel.has(s[k])) s.splice(k, 1);
-  w.rack = w.rack.filter(id => !w.sel.has(id));
+  for (const s of w.table) for (let k = s.length - 1; k >= 0; k--) if (moving.has(s[k])) s.splice(k, 1);
+  w.rack = w.rack.filter(id => !moving.has(id));
   if (target.rack) w.rack.push(...ids);
   else if (dest) dest.push(...ids);
   else w.table.push(ids);
   w.table = w.table.filter(s => s.length);
-  w.sel.clear(); w.invalid = [];
+  ids.forEach(id => w.sel.delete(id)); w.invalid = [];
   saveDraft(); render();
 }
 
@@ -516,6 +575,7 @@ function tileHTML(id, opts = {}) {
 }
 
 function render() {
+  if (drag && drag.started) { drag.pendingRender = true; return; }
   const scroll = {};
   for (const sel of [".felt", ".rack"]) { const el = $app.querySelector(sel); if (el) scroll[sel] = el.scrollTop; }
   document.body.classList.toggle("in-game", S.view === "game");
@@ -665,6 +725,7 @@ function viewSettings() {
       <button class="btn primary block" data-act="share">Link delen</button>
       <p class="small muted" style="margin:0">Of geef de duo-code: <code>${esc(S.duo)}</code></p>
       <p class="small muted" style="margin:0">Op deze gsm ben je <b style="color:var(--ink)">${nameOf(S.me)}</b>. <button class="linkbtn" data-act="switch-me">Wisselen</button></p></div>`}
+    ${isLocal() ? "" : notifyCard()}
     <form class="card stack" data-form="names"><h2>Namen</h2>
       <label class="field">Speler 1<input name="p1" maxlength="20" value="${nameOf("p1")}"></label>
       <label class="field">Speler 2<input name="p2" maxlength="20" value="${nameOf("p2")}"></label>
@@ -673,6 +734,26 @@ function viewSettings() {
     <div class="card stack"><h2>Dit toestel</h2>
       <button class="btn block" data-act="settings-reset">Ontkoppelen en opnieuw instellen</button>
       <p class="small muted" style="margin:0">${isLocal() ? "Het spel en de statistieken op dit toestel worden dan gewist." : "Jullie spel en statistieken blijven bewaard in de database. Met de link of code kun je terug meedoen."}</p></div></div>`;
+}
+
+function notifyCard() {
+  const topic = players()[S.me]?.ntfy;
+  if (!topic) return `<div class="card stack"><h2>Meldingen</h2>
+    <p class="small muted" style="margin:0">Krijg een melding op deze gsm zodra ${nameOf(other(S.me))} een zet gedaan heeft, ook als de app dicht is.
+    Dat gaat via de gratis app <b style="color:var(--ink)">ntfy</b> (Play Store of App Store, geen account nodig).</p>
+    <button class="btn primary block" data-act="ntfy-on" ${S.busy ? "disabled" : ""}>Meldingen aanzetten</button></div>`;
+  return `<div class="card stack"><h2>Meldingen <span class="pill go" style="vertical-align:middle">aan</span></h2>
+    <ol class="steps small" style="margin:0">
+      <li>Installeer de gratis app <b>ntfy</b> uit de Play Store of App Store.</li>
+      <li>Open ntfy, tik op <b>+</b> en vul bij <i>Topic</i> deze code in:</li>
+    </ol>
+    <div class="topic"><code>${esc(topic)}</code><button class="btn" data-act="ntfy-copy">Kopieer</button></div>
+    <ol class="steps small" start="3" style="margin:0">
+      <li>Laat de server op <i>ntfy.sh</i> staan en tik op <b>Subscribe</b>.</li>
+      <li>Tik hieronder op <b>Testmelding</b> om te kijken of het werkt.</li>
+    </ol>
+    <div class="row"><button class="btn grow" data-act="ntfy-test">Testmelding</button><button class="btn ghost" data-act="ntfy-off">Uitzetten</button></div>
+    <p class="small muted" style="margin:0">Hou deze code voor jezelf: wie hem kent, kan je meldingen lezen.</p></div>`;
 }
 
 function lastMoveText(g, me) {
@@ -713,7 +794,7 @@ function viewGame() {
     const isNew = w && set.some(id => !w.startTableIds.has(id));
     const bad = w && (!a.valid || w.invalid.includes(i));
     const canDrop = hasSel && (melded || set.every(id => !w.startTableIds.has(id)));
-    return `<div class="set ${bad ? "bad" : ""} ${isNew ? "new" : ""}">${a.ordered.map(id => tileHTML(id, {
+    return `<div class="set ${bad ? "bad" : ""} ${isNew ? "new" : ""}" data-set="${i}">${a.ordered.map(id => tileHTML(id, {
       where: "table", sel: w && w.sel.has(id), theirs: theirs.has(id), mineNow: w && !w.startTableIds.has(id),
       as: a.valid && isJoker(id) ? a.jokerAs[id] : null, locked: !w || (!melded && w.startTableIds.has(id)),
     })).join("")}${canDrop ? `<button class="slot" data-drop="${i}" aria-label="Hierbij leggen">+</button>` : ""}</div>`;
@@ -733,7 +814,7 @@ function viewGame() {
   else if (w) status = `<b>${local ? nameOf(me) + ", jouw" : "Jouw"} beurt.</b> ${g.lastMove && g.lastMove.by !== me ? lastMoveText(g, me) : ""} ${meldInfo}${g.timer ? ` <span id="secs"></span>` : ""}`;
   else status = `Wachten op <b>${nameOf(g.turn)}</b>… ${lastMoveText(g, me)}`;
 
-  return `<div class="game">
+  return `<div class="game ${w ? "can-drag" : ""}">
     ${!S.connected ? `<div class="offline">Geen verbinding, we proberen opnieuw…</div>` : ""}
     <div class="g-head">
       <button class="iconbtn" data-act="home" aria-label="Naar start">${ICON.back}</button>
@@ -746,7 +827,7 @@ function viewGame() {
     <div class="status">${status}</div>
     ${w && g.timer ? `<div class="timer"><i></i></div>` : ""}
     <main class="felt" aria-label="Tafel">
-      ${sets || `<div class="empty">${w ? "Selecteer tegels in je rek en tik op “Nieuwe rij” om ze uit te leggen." : "De tafel is nog leeg."}</div>`}
+      ${sets || `<div class="empty">${w ? "Sleep tegels uit je rek naar de tafel, of tik ze aan en kies “Nieuwe rij”." : "De tafel is nog leeg."}</div>`}
       ${hasSel ? `<button class="slot wide" data-drop="new">+ Nieuwe rij</button>` : ""}
     </main>
     <div class="controls">
@@ -796,6 +877,7 @@ function parseFirebaseConfig(text) {
 }
 
 $app.addEventListener("click", e => {
+  if (suppressClick) { e.preventDefault(); e.stopPropagation(); return; }
   const t = e.target.closest("[data-tile],[data-drop],[data-act]");
   if (!t) return;
   if (t.dataset.tile) { selectTile(+t.dataset.tile, t.dataset.where); return; }
@@ -833,6 +915,23 @@ $app.addEventListener("click", e => {
     case "reset": resetTurn(); break;
     case "done": finishTurn(); break;
     case "draw": drawTile(); break;
+    case "ntfy-on": {
+      const topic = "rummiduo-" + newCode().toLowerCase() + newCode().toLowerCase().slice(0, 4);
+      transact(doc => { if (!doc) return; doc.players[S.me] = { ...doc.players[S.me], ntfy: topic }; return doc; });
+      break;
+    }
+    case "ntfy-off":
+      transact(doc => { if (!doc) return; const p = { ...doc.players[S.me] }; delete p.ntfy; doc.players[S.me] = p; return doc; });
+      break;
+    case "ntfy-copy": {
+      const topic = players()[S.me]?.ntfy;
+      navigator.clipboard?.writeText(topic).then(() => toast("Code gekopieerd. Plak hem in ntfy."), () => prompt("Kopieer deze code:", topic));
+      break;
+    }
+    case "ntfy-test":
+      sendPush(players()[S.me]?.ntfy, "Rummi Duo", "Het werkt! Je krijgt voortaan een melding als het jouw beurt is. 🎲")
+        .then(ok => toast(ok ? "Testmelding verstuurd. Zie je ze op je gsm?" : "Versturen lukte niet. Heb je internet?"));
+      break;
     case "switch-me": S.me = null; store.del("rummi.me"); render(); break;
     case "share": {
       const url = inviteLink();
@@ -885,11 +984,88 @@ $app.addEventListener("submit", async e => {
       S.sub = null; S.view = "home"; connect();
       break;
     case "names":
-      transact(doc => { if (!doc) return; doc.players = { p1: { name: clean(data.p1) || "Speler 1" }, p2: { name: clean(data.p2) || "Speler 2" } }; return doc; })
+      transact(doc => { if (!doc) return; doc.players = { p1: { ...doc.players?.p1, name: clean(data.p1) || "Speler 1" }, p2: { ...doc.players?.p2, name: clean(data.p2) || "Speler 2" } }; return doc; })
         .then(ok => ok && toast("Namen opgeslagen."));
       break;
   }
 });
+
+/* ── drag & drop (finger or mouse). A short tap still selects, as before. ── */
+let drag = null, suppressClick = false;
+function canPick(id, where) {
+  const g = game(), w = S.work;
+  if (!w) return false;
+  if (where === "table" && w.startTableIds.has(id) && !g.melded[myId(g)]) {
+    toast(`Eerst je openingszet van ${INITIAL_MELD} punten met je eigen tegels.`);
+    return false;
+  }
+  return true;
+}
+function dropTargetAt(x, y) {
+  const el = document.elementFromPoint(x, y);
+  if (!el) return null;
+  const set = el.closest(".set[data-set]");
+  if (set) return { el: set, target: { set: +set.dataset.set } };
+  const rack = el.closest(".rack");
+  if (rack) return { el: rack, target: { rack: true } };
+  const felt = el.closest(".felt");
+  if (felt) return { el: felt, target: { newSet: true } };
+  return null;
+}
+$app.addEventListener("pointerdown", e => {
+  const t = e.target.closest("[data-tile]");
+  if (!t || !S.work || (e.pointerType === "mouse" && e.button !== 0)) return;
+  drag = { id: +t.dataset.tile, where: t.dataset.where, x: e.clientX, y: e.clientY, pointerId: e.pointerId, started: false };
+});
+window.addEventListener("pointermove", e => {
+  if (!drag || e.pointerId !== drag.pointerId) return;
+  if (!drag.started) {
+    if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 8) return;
+    if (!canPick(drag.id, drag.where)) { drag = null; return; }
+    const w = S.work;
+    drag.ids = w.sel.has(drag.id) ? [...w.sel] : [drag.id];
+    drag.started = true;
+    drag.ghost = document.createElement("div");
+    drag.ghost.className = "drag-ghost";
+    drag.ghost.innerHTML = drag.ids.map(id => tileHTML(id)).join("");
+    document.body.appendChild(drag.ghost);
+    for (const id of drag.ids) $app.querySelectorAll(`[data-tile="${id}"]`).forEach(el => el.classList.add("drag-src"));
+    document.body.classList.add("dragging");
+  }
+  e.preventDefault();
+  const g = drag.ghost;
+  g.style.transform = `translate(${e.clientX - g.offsetWidth / 2}px, ${e.clientY - g.offsetHeight - 18}px)`;
+  const hit = dropTargetAt(e.clientX, e.clientY);
+  if (drag.hover !== hit?.el) {
+    drag.hover?.classList.remove("drop-hover");
+    hit?.el.classList.add("drop-hover");
+    drag.hover = hit?.el;
+  }
+  // Scroll the table when dragging near its top or bottom edge.
+  const felt = $app.querySelector(".felt");
+  if (felt && hit && hit.el.closest(".felt")) {
+    const r = felt.getBoundingClientRect();
+    if (e.clientY < r.top + 36) felt.scrollTop -= 10;
+    else if (e.clientY > r.bottom - 36) felt.scrollTop += 10;
+  }
+}, { passive: false });
+function endDrag(e, cancelled) {
+  if (!drag || e.pointerId !== drag.pointerId) return;
+  const d = drag;
+  drag = null;
+  if (!d.started) return;
+  d.ghost.remove();
+  document.body.classList.remove("dragging");
+  suppressClick = true; setTimeout(() => (suppressClick = false), 80);
+  const hit = cancelled ? null : dropTargetAt(e.clientX, e.clientY);
+  if (hit && S.work) {
+    if (S.work.sel.has(d.id)) S.work.sel.clear();   // dragged the selection: done with it
+    moveTiles(d.ids, hit.target);
+  }
+  render();   // also clears the drag styling when the drop was refused
+}
+window.addEventListener("pointerup", e => endDrag(e, false));
+window.addEventListener("pointercancel", e => endDrag(e, true));
 
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 window.__rummi = S; // handy for debugging
