@@ -230,6 +230,7 @@ import {
   computeStats, rackValue, other, INITIAL_MELD,
 } from "./rules.js";
 
+const APP_VERSION = "30 nov · 5";   // shown in the settings, to compare both phones
 const FIREBASE_VERSION = "10.14.1";
 const TURN_SECONDS = 60;
 const $app = document.getElementById("app");
@@ -734,7 +735,8 @@ function viewSettings() {
     <div class="card stack"><h2>Installeren</h2><p class="small muted" style="margin:0">Zet de app op je beginscherm: op iPhone via <b>Deel → Zet op beginscherm</b>, op Android via het menu <b>⋮ → App installeren</b>.</p></div>
     <div class="card stack"><h2>Dit toestel</h2>
       <button class="btn block" data-act="settings-reset">Ontkoppelen en opnieuw instellen</button>
-      <p class="small muted" style="margin:0">${isLocal() ? "Het spel en de statistieken op dit toestel worden dan gewist." : "Jullie spel en statistieken blijven bewaard in de database. Met de link of code kun je terug meedoen."}</p></div></div>`;
+      <p class="small muted" style="margin:0">${isLocal() ? "Het spel en de statistieken op dit toestel worden dan gewist." : "Jullie spel en statistieken blijven bewaard in de database. Met de link of code kun je terug meedoen."}</p></div>
+    <p class="small muted" style="text-align:center">Rummi Duo · versie ${APP_VERSION}</p></div>`;
 }
 
 function notifyCard() {
