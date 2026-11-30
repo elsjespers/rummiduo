@@ -253,3 +253,19 @@ export function computeStats(history) {
   }
   return s;
 }
+
+// Dropping a tile on a run that already has that number splits the run in two:
+// 2-3-4-5-6 + 4  →  2-3-4 and 4-5-6. Only when both halves are valid runs; otherwise null.
+export function splitRunOnDuplicate(set, id) {
+  if (isJoker(id) || set.includes(id)) return null;
+  const a = analyzeSet(set);
+  const t = tile(id);
+  if (!a.valid || a.type !== "run") return null;
+  const value = x => (isJoker(x) ? a.jokerAs[x] : tile(x).num);
+  const first = a.ordered.find(x => !isJoker(x));
+  if (tile(first).color !== t.color) return null;
+  const i = a.ordered.findIndex(x => value(x) === t.num);
+  if (i < 0) return null;
+  const left = a.ordered.slice(0, i + 1), right = [id, ...a.ordered.slice(i + 1)];
+  return analyzeSet(left).valid && analyzeSet(right).valid ? [left, right] : null;
+}
