@@ -845,11 +845,42 @@ function viewGame() {
   </div>`;
 }
 
-// Rack tiles in order. Sorted by number, a number you hold in 3 or 4 different colours is a group
-// you can lay down: those tiles get a little space around them and a soft frame.
-// A duplicate (the same colour twice) is shown just after the group.
+// Rack tiles in order, with the sets you could lay down framed and set a little apart:
+// sorted by number, a number in 3 or 4 different colours (a group); sorted by colour,
+// 3 or more consecutive numbers of one colour (a run). Duplicates are shown just after the frame.
+const frame = (ids, render) => `<span class="rgrp">${ids.map(render).join("")}</span>`;
 function rackHTML(rack, render) {
-  if (S.sort !== "number") return rack.map(render).join("");
+  return S.sort === "number" ? rackByNumber(rack, render) : rackByColor(rack, render);
+}
+function rackByColor(rack, render) {
+  let html = "";
+  for (let i = 0; i < rack.length;) {
+    const t = tile(rack[i]);
+    if (t.joker) { html += render(rack[i++]); continue; }
+    let j = i;
+    while (j < rack.length && !isJoker(rack[j]) && tile(rack[j]).color === t.color) j++;
+    // One colour, sorted by number: keep one tile per number, remember the doubles.
+    const uniq = [], extra = {};
+    for (const id of rack.slice(i, j)) {
+      const n = tile(id).num;
+      if (uniq.length && tile(uniq[uniq.length - 1]).num === n) (extra[n] = extra[n] || []).push(id);
+      else uniq.push(id);
+    }
+    for (let k = 0; k < uniq.length;) {
+      let m = k + 1;
+      while (m < uniq.length && tile(uniq[m]).num === tile(uniq[m - 1]).num + 1) m++;
+      const run = uniq.slice(k, m);
+      const doubles = id => extra[tile(id).num] || [];
+      html += run.length >= 3
+        ? frame(run, render) + run.flatMap(doubles).map(render).join("")
+        : run.flatMap(id => [id, ...doubles(id)]).map(render).join("");
+      k = m;
+    }
+    i = j;
+  }
+  return html;
+}
+function rackByNumber(rack, render) {
   let html = "";
   for (let i = 0; i < rack.length;) {
     const t = tile(rack[i]);
@@ -859,7 +890,7 @@ function rackHTML(rack, render) {
     const same = rack.slice(i, j), group = [], extra = [], colors = new Set();
     for (const id of same) { const c = tile(id).color; if (colors.has(c)) extra.push(id); else { colors.add(c); group.push(id); } }
     html += group.length >= 3
-      ? `<span class="rgrp" title="Groep die je kunt leggen">${group.map(render).join("")}</span>${extra.map(render).join("")}`
+      ? frame(group, render) + extra.map(render).join("")
       : same.map(render).join("");
     i = j;
   }
