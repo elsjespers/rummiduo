@@ -20,6 +20,19 @@ bewaard zodat je altijd verder kunt spelen, en de app houdt bij wie hoeveel spel
   reeks overwinningen en de laatste spellen.
 - **Op één toestel** spelen kan ook (gsm doorgeven), handig om te proberen.
 
+## Alleen tegen de computer
+
+Op het startscherm: **Tegen computer**. Kies een niveau en een tijdslimiet:
+
+- **Makkelijk**: de computer legt alleen nieuwe rijen uit zijn eigen rek.
+- **Normaal**: legt ook losse tegels aan bij rijen op tafel.
+- **Moeilijk**: schuift de hele tafel om om zoveel mogelijk tegels kwijt te raken, zoals een
+  ervaren speler.
+
+De computer volgt dezelfde officiële regels (ook de openingszet van 30 punten). Deze spellen en
+hun statistieken staan alleen op je eigen gsm en tellen niet mee in de duo-scores. Een spel tegen
+de computer stoort een lopend spel met je partner niet. De slimheid van de computer zit in `ai.js`.
+
 ## Zo speel je
 
 **Slepen:** sleep een tegel met je vinger naar een rij op tafel om hem erbij te leggen, naar een

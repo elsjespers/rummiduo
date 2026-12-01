@@ -195,6 +195,8 @@ table.hist td.n { text-align: right; } table.hist th.n { text-align: right; }
   display: flex; flex-wrap: wrap; gap: 6px 5px; max-height: 38dvh; overflow-y: auto; align-content: flex-start; justify-content: center; }
 .meld { font-variant-numeric: tabular-nums; }
 .seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 8px 0; }
+.row .grow { flex: 1 1 0; min-width: 0; }
+.seg.seg3 { grid-template-columns: repeat(3, 1fr); }
 .seg label { position: relative; }
 .seg input { position: absolute; opacity: 0; inset: 0; margin: 0; pointer-events: none; }
 .seg span { display: grid; place-items: center; min-height: 44px; padding: 4px; border-radius: 12px; border: 1px solid var(--line);
@@ -243,8 +245,9 @@ import {
   tile, isJoker, analyzeSet, validateTurn, sortRack, newGame, applyPlay, applyDraw, historyEntry,
   computeStats, rackValue, other, INITIAL_MELD, splitRunOnDuplicate,
 } from "./rules.js";
+import { computerMove } from "./ai.js";
 
-const APP_VERSION = "1 dec · 7";   // shown in the settings, to compare both phones
+const APP_VERSION = "1 dec · 8";   // shown in the settings, to compare both phones
 const FIREBASE_VERSION = "10.14.1";
 const TIMER_CHOICES = [30, 60, 90, 0];   // seconds per turn, 0 = no limit
 // Seconds per turn of a game. Older games stored true/false (true meant one minute).
@@ -265,8 +268,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
    A "duo" document holds everything the two of you share:
    { players: {p1:{name}, p2:{name}}, game: "<JSON of the current game>", history: {gameId: result} }
    The game is stored as one JSON string, so the database never reshapes its arrays. */
-function localAdapter() {
-  const KEY = "rummi.localdoc";
+function localAdapter(KEY = "rummi.localdoc") {
   const cbs = new Set();
   const read = () => store.get(KEY);
   window.addEventListener("storage", e => { if (e.key === KEY) cbs.forEach(cb => cb(read())); });
@@ -306,15 +308,18 @@ const S = {
   me: store.get("rummi.me"),            // "p1" | "p2" (online)
   sort: store.get("rummi.sort", "color"),
   view: "home",
-  adapter: null, unsub: null, doc: undefined, connected: true,
+  adapter: null, unsub: null, duoDoc: undefined, connected: true,
+  solo: false, soloAdapter: null, soloDoc: null, aiTimer: null,   // playing against the computer
   work: null,                            // my turn in progress
   revealed: null,                        // local mode: whose turn was revealed
   busy: false, error: null, sub: null,   // sub = sub-state of setup screens
   timerEnd: null, timerFired: false,
 };
 if (!S.cfg && window.RUMMI_FIREBASE) S.cfg = { mode: "firebase", firebase: window.RUMMI_FIREBASE };
+// The screens always show the active document: the duo, or the games against the computer.
+Object.defineProperty(S, "doc", { get: () => (S.solo ? S.soloDoc : S.duoDoc) });
 
-const isLocal = () => S.cfg && S.cfg.mode === "local";
+const isLocal = () => !S.solo && S.cfg && S.cfg.mode === "local";   // two players on one phone
 const players = () => (S.doc && S.doc.players) || { p1: { name: "Speler 1" }, p2: { name: "Speler 2" } };
 const nameOf = p => esc(players()[p]?.name || (p === "p1" ? "Speler 1" : "Speler 2"));
 let _gc = { raw: null, g: null };
@@ -325,6 +330,7 @@ function game() {
   return _gc.g;
 }
 function myId(g = game()) {
+  if (S.solo) return "p1";
   if (isLocal()) return g && g.status === "playing" ? g.turn : "p1";
   return S.me;
 }
@@ -345,10 +351,10 @@ function readJoinLink() {
 
 async function connect() {
   if (S.unsub) { try { S.unsub(); } catch {} S.unsub = null; }
-  S.doc = undefined; S.error = null; S.work = null;
+  S.duoDoc = undefined; S.error = null; if (!S.solo) S.work = null;
   render();
   try {
-    S.adapter = isLocal() ? localAdapter() : await firebaseAdapter(S.cfg.firebase, S.duo);
+    S.adapter = S.cfg.mode === "local" ? localAdapter() : await firebaseAdapter(S.cfg.firebase, S.duo);
     // Only warn about a lost connection when it lasts a few seconds (startup is briefly "offline").
     let offTimer;
     S.adapter.onConnection(c => {
@@ -356,7 +362,7 @@ async function connect() {
       if (c) { if (!S.connected) { S.connected = true; render(); } }
       else offTimer = setTimeout(() => { S.connected = false; render(); }, 4000);
     });
-    S.unsub = S.adapter.subscribe(doc => { S.doc = doc; onDoc(); }, err => { S.error = "Geen toegang tot de database: " + err.message; render(); });
+    S.unsub = S.adapter.subscribe(doc => { S.duoDoc = doc; if (S.solo) render(); else onDoc(); }, err => { S.error = "Geen toegang tot de database: " + err.message; render(); });
   } catch (e) {
     S.error = "Kon niet verbinden. Controleer je internet en de Firebase-gegevens. (" + (e.message || e) + ")";
     render();
@@ -370,13 +376,14 @@ function onDoc() {
   if (!g && S.view === "game") S.view = "home";
   // Opponent just moved while the app is open: buzz and say so.
   const key = g ? g.id + ":" + g.version : null;
-  if (!isLocal() && g && S.lastSeen && S.lastSeen !== key && g.status === "playing" && g.turn === S.me) {
+  if (!isLocal() && !S.solo && g && S.lastSeen && S.lastSeen !== key && g.status === "playing" && g.turn === S.me) {
     try { navigator.vibrate && navigator.vibrate([120, 60, 120]); } catch {}
     toast(`${nameOf(other(S.me))} heeft gespeeld. Jouw beurt!`);
   }
   S.lastSeen = key;
-  document.title = !isLocal() && g && g.status === "playing" && g.turn === S.me ? "● Jouw beurt · Rummi Duo" : "Rummi Duo";
+  document.title = !isLocal() && !S.solo && g && g.status === "playing" && g.turn === S.me ? "● Jouw beurt · Rummi Duo" : "Rummi Duo";
   render();
+  maybeComputerMove();
 }
 
 /* ── push notifications via ntfy (free app, no server of our own needed) ──
@@ -391,7 +398,7 @@ function sendPush(topic, title, message) {
     .then(r => r.ok, () => false);
 }
 function notifyOpponent(next) {
-  if (isLocal() || !next) return;
+  if (isLocal() || S.solo || !next) return;
   const me = S.me, opp = other(me);
   const topic = players()[opp]?.ntfy;
   if (!topic) return;
@@ -418,12 +425,55 @@ function boot() {
   connect();
 }
 
+/* ── against the computer (stored on this phone only) ─────────────────────── */
+const LEVELS = { easy: "Makkelijk", normal: "Normaal", hard: "Moeilijk" };
+function enterSolo() {
+  if (!S.soloAdapter) {
+    if (!store.get("rummi.solodoc")) {
+      store.set("rummi.solodoc", { created: Date.now(), players: { p1: { name: "Jij" }, p2: { name: "Computer" } }, history: {}, game: null });
+    }
+    S.soloAdapter = localAdapter("rummi.solodoc");
+    S.soloAdapter.subscribe(doc => { S.soloDoc = doc; if (S.solo) onDoc(); });
+  }
+  S.solo = true; S.work = null; S.timerEnd = null; S.view = "home"; S.hideResult = false;
+  onDoc();
+}
+function leaveSolo() {
+  S.solo = false; S.work = null; S.timerEnd = null;
+  clearTimeout(S.aiTimer); S.aiTimer = null;
+  S.view = !S.cfg || (S.cfg.mode === "firebase" && !S.duo) ? "setup" : "home";
+  onDoc();
+}
+function maybeComputerMove() {
+  const g = game();
+  if (!S.solo || S.aiTimer || !g || g.status !== "playing" || g.turn !== "p2") return;
+  // A short pause first, so you can see that the computer is at play.
+  S.aiTimer = setTimeout(runComputer, 900);
+}
+async function runComputer() {
+  const g = game();
+  if (!S.solo || !g || g.status !== "playing" || g.turn !== "p2") { S.aiTimer = null; return; }
+  let move = null;
+  try { move = computerMove(g, "p2", g.ai || "normal"); } catch (e) { console.error(e); }
+  const ok = await transact(doc => {
+    if (!doc || !doc.game) return;
+    const cur = JSON.parse(doc.game);
+    if (cur.id !== g.id || cur.version !== g.version || cur.turn !== "p2" || cur.status !== "playing") return;
+    const next = move ? applyPlay(cur, "p2", move.table, move.rack, move.placed) : applyDraw(cur, "p2", 1);
+    doc.game = JSON.stringify(next);
+    if (next.status === "finished") { doc.history = doc.history || {}; doc.history[next.id] = historyEntry(next); }
+    return doc;
+  }, "De computer kon zijn zet niet doen.");
+  S.aiTimer = null;
+  if (!ok) maybeComputerMove();
+}
+
 /* ── actions on the shared document ─────────────────────────────────────── */
 async function transact(fn, failMsg = "Dat lukte niet. Probeer opnieuw.") {
   if (S.busy) return false;
   S.busy = true; render();
   let ok = false;
-  try { ok = await S.adapter.transact(fn); }
+  try { ok = await (S.solo ? S.soloAdapter : S.adapter).transact(fn); }
   catch (e) { failMsg += " (" + (e.message || e) + ")"; }
   S.busy = false;
   if (!ok) toast(failMsg);
@@ -451,12 +501,13 @@ function commitTurn(apply) {
   });
 }
 
-function startNewGame(timer) {
+function startNewGame(timer, level) {
   let started = null;
   return transact(doc => {
     if (!doc) return;
     if (doc.game && JSON.parse(doc.game).status === "playing") return;
     started = newGame({ timer });
+    if (S.solo) started.ai = level;
     doc.game = JSON.stringify(started);
     return doc;
   }, "Er is al een spel bezig.").then(ok => { if (ok) { S.view = "game"; S.revealed = null; render(); notifyOpponent(started); } });
@@ -581,6 +632,7 @@ const LOGO = `<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="6" y="10" wid
 const ICON = {
   back: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>`,
   gear: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>`,
+  cpu: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="14" height="14" rx="3"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg>`,
   chart: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>`,
 };
 
@@ -623,13 +675,18 @@ let resizeTimer;
 window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (!drag?.started) fitTable(); }, 150); });
 
 function view() {
+  if (S.solo) {
+    if (S.view === "game" && game()) return viewGame();
+    if (S.view === "stats") return viewStats();
+    return viewSoloHome();
+  }
   if (S.view === "setup") return viewSetup();
   if (S.error) return `<div class="page"><div class="brand">${LOGO}<div><h1>Rummi Duo</h1></div></div>
     <div class="card stack"><p class="err">${esc(S.error)}</p><button class="btn primary block" data-act="retry">Opnieuw proberen</button>
     <button class="btn ghost block" data-act="settings-reset">Opnieuw instellen</button></div></div>`;
   if (S.doc === undefined) return `<div class="spinner" aria-label="Laden"></div>`;
   if (S.doc === null) return viewNoDuo();
-  if (!isLocal() && !S.me) return viewWhoAmI();
+  if (!S.solo && !isLocal() && !S.me) return viewWhoAmI();
   if (S.view === "game" && game()) return viewGame();
   if (S.view === "stats") return viewStats();
   if (S.view === "settings") return viewSettings();
@@ -644,6 +701,7 @@ function viewSetup() {
     <div class="choice">
       <button data-act="setup-online"><b>Online samen spelen</b><span>Elk op je eigen gsm, via een gratis Firebase-database. Jullie spel wordt bewaard.</span></button>
       <button data-act="setup-local"><b>Op één toestel</b><span>Om te proberen, of om de gsm aan elkaar door te geven.</span></button>
+      <button data-act="solo"><b>Alleen tegen de computer</b><span>Oefenen of een spelletje alleen, op drie niveaus.</span></button>
     </div></div>`;
   if (sub === "local") return `<div class="page">
     <div class="topbar"><button class="iconbtn" data-act="setup-back" aria-label="Terug">${ICON.back}</button><h2>Spelers</h2></div>
@@ -677,7 +735,8 @@ function viewSetup() {
       <h2>Ik heb een code</h2>
       <label class="field">Duo-code<input name="code" required maxlength="12" autocomplete="off" autocapitalize="characters" style="text-transform:uppercase"></label>
       ${S.formError ? `<p class="err">${esc(S.formError)}</p>` : ""}
-      <button class="btn block">Meedoen</button></form></div>`;
+      <button class="btn block">Meedoen</button></form>
+    <button class="btn ghost block" data-act="solo">Of speel alleen tegen de computer</button></div>`;
 }
 
 function viewNoDuo() {
@@ -729,7 +788,41 @@ function viewHome() {
       <button class="iconbtn" data-act="settings" aria-label="Instellingen">${ICON.gear}</button></div>
     ${scoreboard(stats)}
     ${gameCard}
+    <div class="row"><button class="btn grow" data-act="stats">${ICON.chart.replace("<svg", '<svg width="20" height="20"')} Statistieken</button>
+      <button class="btn grow" data-act="solo">${ICON.cpu} Tegen computer</button></div>
+  </div>`;
+}
+
+function viewSoloHome() {
+  const g = game(), stats = computeStats(S.doc.history);
+  const level = store.get("rummi.level", "normal");
+  let gameCard;
+  if (g && g.status === "playing") {
+    gameCard = `<div class="card stack">
+      <div class="row"><h2 style="flex:1;margin:0">Spel bezig</h2><span class="pill ${g.turn === "p1" ? "go" : "wait"}">${g.turn === "p1" ? "Jouw beurt" : "Computer is aan zet"}</span></div>
+      <p class="small muted" style="margin:0">Niveau ${LEVELS[g.ai] || "Normaal"} · jij: ${g.racks.p1.length} tegels · computer: ${g.racks.p2.length} tegels · ${g.pool.length} in de pot${turnSeconds(g) ? ` · ${turnSeconds(g)} sec per beurt` : ""}</p>
+      <button class="btn primary block" data-act="open-game">Verder spelen</button>
+      <button class="btn ghost block small" data-act="abandon">Spel stoppen (telt niet mee)</button></div>`;
+  } else {
+    const last = g && g.status === "finished" ? g.result : null;
+    gameCard = `<div class="card stack">
+      ${last ? `<p class="small muted" style="margin:0">Laatste spel: ${!last.winner ? "gelijkspel" : last.winner === "p1" ? `<b style="color:var(--ink)">jij</b> won met ${last.scores.p1} punten` : `de computer won met ${last.scores.p2} punten`}. <button class="linkbtn" data-act="open-game">Bekijk</button></p>` : ""}
+      <h2 style="margin:0">Nieuw spel</h2>
+      <div><b>Niveau</b>
+        <div class="seg seg3" role="radiogroup" aria-label="Niveau">${Object.entries(LEVELS).map(([k, v]) => `<label>
+          <input type="radio" name="level-opt" value="${k}" ${level === k ? "checked" : ""}><span>${v}</span></label>`).join("")}</div>
+        <p class="small muted" style="margin:0">Makkelijk legt alleen eigen rijen. Normaal legt ook aan bij rijen op tafel. Moeilijk schuift de hele tafel om, zoals een ervaren speler.</p></div>
+      <div><b>Tijdslimiet per beurt</b>
+        <div class="seg" role="radiogroup" aria-label="Tijdslimiet per beurt">${TIMER_CHOICES.map(t => `<label>
+          <input type="radio" name="timer-opt" value="${t}" ${savedTimer() === t ? "checked" : ""}><span>${t ? t + " sec" : "Geen limiet"}</span></label>`).join("")}</div></div>
+      <button class="btn primary block" data-act="new-game" ${S.busy ? "disabled" : ""}>Start nieuw spel</button></div>`;
+  }
+  return `<div class="page">
+    <div class="topbar"><button class="iconbtn" data-act="leave-solo" aria-label="Terug">${ICON.back}</button><h2>Tegen de computer</h2></div>
+    ${scoreboard(stats)}
+    ${gameCard}
     <button class="btn block" data-act="stats">${ICON.chart.replace("<svg", '<svg width="20" height="20"')} Statistieken</button>
+    <p class="small muted" style="text-align:center">Deze spellen staan alleen op deze gsm en tellen niet mee in jullie duo-scores.</p>
   </div>`;
 }
 
@@ -855,6 +948,7 @@ function viewGame() {
   let status;
   if (g.status === "finished") status = `<b>Het spel is afgelopen.</b>`;
   else if (w) status = `<b>${local ? nameOf(me) + ", jouw" : "Jouw"} beurt.</b> ${g.lastMove && g.lastMove.by !== me ? lastMoveText(g, me) : ""} ${meldInfo}${turnSeconds(g) ? ` <span id="secs"></span>` : ""}`;
+  else if (S.solo) status = `<b>De computer denkt na…</b> ${lastMoveText(g, me)}`;
   else status = `Wachten op <b>${nameOf(g.turn)}</b>… ${lastMoveText(g, me)}`;
 
   return `<div class="game ${w ? "can-drag" : ""}">
@@ -990,6 +1084,8 @@ $app.addEventListener("click", e => {
     case "retry": connect(); break;
     case "iam": S.me = t.dataset.p; store.set("rummi.me", S.me); S.view = "home"; render(); break;
     case "home": S.view = "home"; S.hideResult = false; render(); break;
+    case "solo": enterSolo(); break;
+    case "leave-solo": leaveSolo(); break;
     case "stats": S.view = "stats"; render(); break;
     case "settings": S.view = "settings"; render(); break;
     case "open-game": S.view = "game"; S.hideResult = false; render(); break;
@@ -998,7 +1094,9 @@ $app.addEventListener("click", e => {
     case "new-game": {
       const timer = +($app.querySelector('input[name="timer-opt"]:checked')?.value || 0);
       store.set("rummi.timer", timer);
-      startNewGame(timer);
+      const level = $app.querySelector('input[name="level-opt"]:checked')?.value || "normal";
+      if (S.solo) store.set("rummi.level", level);
+      startNewGame(timer, level);
       break;
     }
     case "abandon":
@@ -1041,7 +1139,7 @@ $app.addEventListener("click", e => {
       if (S.unsub) { try { S.unsub(); } catch {} }
       ["rummi.cfg", "rummi.duo", "rummi.me"].forEach(store.del);
       Object.assign(S, { cfg: window.RUMMI_FIREBASE ? { mode: "firebase", firebase: window.RUMMI_FIREBASE } : null,
-        duo: null, me: null, doc: undefined, error: null, sub: null, view: "setup", work: null });
+        duo: null, me: null, duoDoc: undefined, error: null, sub: null, view: "setup", work: null, solo: false });
       render();
       break;
   }
