@@ -247,7 +247,7 @@ import {
 } from "./rules.js";
 import { computerMove } from "./ai.js";
 
-const APP_VERSION = "1 dec · 8";   // shown in the settings, to compare both phones
+const APP_VERSION = "1 dec · 9";   // shown in the settings, to compare both phones
 const FIREBASE_VERSION = "10.14.1";
 const TIMER_CHOICES = [30, 60, 90, 0];   // seconds per turn, 0 = no limit
 // Seconds per turn of a game. Older games stored true/false (true meant one minute).
@@ -964,7 +964,7 @@ function viewGame() {
     <div class="status">${status}</div>
     ${w && turnSeconds(g) ? `<div class="timer"><i></i></div>` : ""}
     <main class="felt" aria-label="Tafel">
-      ${sets || `<div class="empty">${w ? "Sleep tegels uit je rek naar de tafel, of tik ze aan en kies “Nieuwe rij”." : "De tafel is nog leeg."}</div>`}
+      ${sets || `<div class="empty">${w ? "Sleep tegels uit je rek naar de tafel, of tik ze aan en kies “Nieuwe rij”. Tik twee keer op een tegel in een groen kader om het hele kader in één keer mee te nemen." : "De tafel is nog leeg."}</div>`}
       ${hasSel ? `<button class="slot wide" data-drop="new">+ Nieuwe rij</button>` : ""}
     </main>
     <div class="controls">
@@ -983,7 +983,7 @@ function viewGame() {
 // Rack tiles in order, with the sets you could lay down framed and set a little apart:
 // sorted by number, a number in 3 or 4 different colours (a group); sorted by colour,
 // 3 or more consecutive numbers of one colour (a run). Duplicates are shown just after the frame.
-const frame = (ids, render) => `<span class="rgrp">${ids.map(render).join("")}</span>`;
+const frame = (ids, render) => `<span class="rgrp" data-grp="${ids.join(",")}">${ids.map(render).join("")}</span>`;
 function rackHTML(rack, render) {
   return S.sort === "number" ? rackByNumber(rack, render) : rackByColor(rack, render);
 }
@@ -1065,11 +1065,24 @@ function parseFirebaseConfig(text) {
   return out;
 }
 
+let lastTap = {};
 $app.addEventListener("click", e => {
   if (suppressClick) { e.preventDefault(); e.stopPropagation(); return; }
   const t = e.target.closest("[data-tile],[data-drop],[data-act]");
   if (!t) return;
-  if (t.dataset.tile) { selectTile(+t.dataset.tile, t.dataset.where); return; }
+  if (t.dataset.tile) {
+    // Double-tap a tile in a green frame: select the whole frame, ready to drag at once.
+    const id = +t.dataset.tile, grp = t.closest(".rgrp"), now = Date.now();
+    if (grp && S.work && lastTap.id === id && now - lastTap.at < 450) {
+      grp.dataset.grp.split(",").forEach(x => S.work.sel.add(+x));
+      lastTap = {};
+      render();
+      return;
+    }
+    lastTap = { id, at: now };
+    selectTile(id, t.dataset.where);
+    return;
+  }
   if (t.dataset.drop) {
     const d = t.dataset.drop;
     moveSelection(d === "new" ? { newSet: true } : d === "rack" ? { rack: true } : { set: +d });

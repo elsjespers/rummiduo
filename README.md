@@ -38,7 +38,8 @@ de computer stoort een lopend spel met je partner niet. De slimheid van de compu
 **Slepen:** sleep een tegel met je vinger naar een rij op tafel om hem erbij te leggen, naar een
 lege plek op de tafel voor een nieuwe rij, of terug naar je rek.
 **Tikken** kan ook: tik tegels aan (ze schuiven omhoog) en sleep er één van, dan gaan ze allemaal
-mee. Of tik op **+** achter een rij, op **+ Nieuwe rij** of op **↩ Terug naar rek**.
+mee. **Tik twee keer** op een tegel in een groen kader (een groep of reeks die je kunt leggen)
+om het hele kader in één keer te selecteren en mee te slepen. Of tik op **+** achter een rij, op **+ Nieuwe rij** of op **↩ Terug naar rek**.
 Rijen worden automatisch in de juiste volgorde gezet; ongeldige rijen krijgen een rode rand.
 Druk op **Klaar** om je beurt te beëindigen, of **Trek tegel** als je niets legt.
 **Terugzetten** zet alles terug zoals bij het begin van je beurt.
