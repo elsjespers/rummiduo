@@ -247,7 +247,7 @@ import {
 } from "./rules.js";
 import { computerMove } from "./ai.js";
 
-const APP_VERSION = "1 dec · 9";   // shown in the settings, to compare both phones
+const APP_VERSION = "1 dec · 10";   // shown in the settings, to compare both phones
 const FIREBASE_VERSION = "10.14.1";
 const TIMER_CHOICES = [30, 60, 90, 0];   // seconds per turn, 0 = no limit
 // Seconds per turn of a game. Older games stored true/false (true meant one minute).
@@ -937,7 +937,9 @@ function viewGame() {
   }).join("");
 
   const placed = w ? placedCount(w, g, me) : 0;
-  const canBackToRack = hasSel && [...w.sel].every(id => !w.startTableIds.has(id));
+  // Only useful (and only shown) when tiles you put on the table this turn are selected.
+  const tableNow = hasSel && new Set(w.table.flat());
+  const canBackToRack = hasSel && [...w.sel].some(id => tableNow.has(id)) && [...w.sel].every(id => !w.startTableIds.has(id));
   let primary = "";
   if (w) {
     primary = placed > 0 || JSON.stringify(w.table) !== JSON.stringify(g.table)
@@ -1072,14 +1074,15 @@ $app.addEventListener("click", e => {
   if (!t) return;
   if (t.dataset.tile) {
     // Double-tap a tile in a green frame: select the whole frame, ready to drag at once.
+    // The second tap may land on any tile of the same frame.
     const id = +t.dataset.tile, grp = t.closest(".rgrp"), now = Date.now();
-    if (grp && S.work && lastTap.id === id && now - lastTap.at < 450) {
+    if (grp && S.work && lastTap.grp === grp.dataset.grp && now - lastTap.at < 500) {
       grp.dataset.grp.split(",").forEach(x => S.work.sel.add(+x));
       lastTap = {};
       render();
       return;
     }
-    lastTap = { id, at: now };
+    lastTap = { grp: grp && grp.dataset.grp, at: now };
     selectTile(id, t.dataset.where);
     return;
   }
